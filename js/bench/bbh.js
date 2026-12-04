@@ -36,6 +36,38 @@ export function parseBbh(q, a) {
 
 const norm = (s) => String(s).trim().toLowerCase().replace(/\s+/g, " ").replace(/\.$/, "");
 
+/**
+ * Geometric shapes: the models only ever got the SVG path as text, so the question shows it as text too
+ * (one command per line, easier to read than the raw attribute). The drawing is the reveal after answering.
+ */
+const SVG_PATH = /^([\s\S]*?)<path d="([^"]*)"\s*\/>([\s\S]*)$/;
+function pathQuestion(stem) {
+  const m = stem.match(SVG_PATH);
+  if (!m) return null;
+  const [, before, d, after] = m;
+  return {
+    d,
+    node: h("div", { class: "question" },
+      h("p", { class: "svg-q" }, before.trim()),
+      h("pre", { class: "svg-path", "aria-label": "SVG path commands" }, d.trim().replace(/\s+(?=[MLAHVCQZ])/gi, "\n")),
+      h("p", { class: "svg-q" }, after.trim()),
+      h("p", { class: "svg-note" }, "Text only, on purpose: the models never saw a picture either. Work it out from the coordinates.")),
+  };
+}
+/** The path, actually drawn: shown after you answer. */
+function drawPath(d) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg"), path = document.createElementNS(NS, "path");
+  svg.setAttribute("class", "svg-reveal"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "The path, drawn");
+  path.setAttribute("d", d); path.setAttribute("vector-effect", "non-scaling-stroke");
+  svg.append(path);
+  requestAnimationFrame(() => { // fit the view to the shape once it is in the page
+    const b = path.getBBox(), pad = Math.max(b.width, b.height) * 0.12 + 1;
+    svg.setAttribute("viewBox", `${b.x - pad} ${b.y - pad} ${b.width + 2 * pad} ${b.height + 2 * pad}`);
+  });
+  return svg;
+}
+
 export function gradeBbh(task, given, target) {
   if (task === "dyck_languages") return norm(given).replace(/\s/g, "") === norm(target).replace(/\s/g, "");
   return norm(given) === norm(target);
@@ -45,6 +77,7 @@ export function gradeBbh(task, given, target) {
 export function renderBbh(root, item, onDone) {
   const elapsed = stopwatch();
   const { stem, options, answerKey } = parseBbh(item.q, item.a);
+  const svgQ = item.task === "geometric_shapes" ? pathQuestion(stem) : null;
   const feedback = h("div", { class: "feedback", "aria-live": "polite" });
   let done = false;
   let onKey = null;
@@ -64,6 +97,9 @@ export function renderBbh(root, item, onDone) {
     clear(feedback).append(
       h("p", { class: ok ? "verdict ok" : "verdict bad" }, ok ? "Correct ✓" : given === null ? "Skipped" : "Not quite ✗"),
       h("p", {}, "Answer: ", h("strong", {}, label && label.label !== answerKey ? `${answerKey} ${label.label}` : answerKey)),
+      svgQ ? drawPath(svgQ.d) : "",
+      // BBH quirk: every "ellipse" answer is drawn with equal radii (a circle), and "circle" is never the answer.
+      svgQ && label?.label === "ellipse" ? h("p", { class: "svg-note" }, "Yes, it looks like a circle. BBH counts every round shape as an ellipse (a circle is one), and \"circle\" is never the right answer. The models were graded the same way.") : "",
       h("button", { class: "btn primary next", onclick: () => onDone({ score: ok ? 1 : 0, seconds, chars: (given ?? "").length }) }, "Next →"),
     );
     feedback.querySelector(".next").focus();
@@ -97,7 +133,7 @@ export function renderBbh(root, item, onDone) {
 
   clear(root).append(
     h("p", { class: "kicker subtle" }, pretty(item.task)),
-    h("p", { class: "question prewrap" }, stem),
+    svgQ ? svgQ.node : h("p", { class: "question prewrap" }, stem),
     answerUi,
     feedback,
   );

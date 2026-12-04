@@ -18,7 +18,11 @@ function cellSize(grid, maxPx, min = 4, max = 24) {
   return Math.max(min, Math.min(max, Math.floor(maxPx / side)));
 }
 
-/** Read-only grid. */
+/** "rows × cols", in the same order as the Rows / Cols inputs, so nobody has to count cells. */
+const sizeText = (g) => `${g.length} × ${g[0]?.length ?? 0}`;
+const sizeTitle = (g) => `${g.length} rows, ${g[0]?.length ?? 0} columns`;
+
+/** Read-only grid, with its size under it. */
 export function gridView(grid, maxPx = 150, label) {
   const size = cellSize(grid, maxPx);
   const el = h("div", {
@@ -28,7 +32,7 @@ export function gridView(grid, maxPx = 150, label) {
     style: { gridTemplateColumns: `repeat(${grid[0]?.length ?? 1}, ${size}px)`, "--cell": `${size}px` },
   });
   for (const row of grid) for (const v of row) el.append(h("div", { class: "cell", style: { background: ARC_COLORS[v] } }));
-  return el;
+  return h("figure", { class: "arc-fig" }, el, h("figcaption", { class: "grid-size", title: sizeTitle(grid), "aria-hidden": "true" }, sizeText(grid)));
 }
 
 /** Render one ARC task. Calls onDone({score, seconds}). */
@@ -66,6 +70,7 @@ export function renderArc(root, task, onDone) {
     const rowsIn = h("input", { type: "number", min: 1, max: 30, value: 3, class: "dim", "aria-label": "Rows" });
     const colsIn = h("input", { type: "number", min: 1, max: 30, value: 3, class: "dim", "aria-label": "Columns" });
     const editor = h("div", { class: "arc-grid editor", style: { touchAction: "none" } });
+    const editorSize = h("span", { class: "grid-size", "aria-hidden": "true" });
     const status = h("p", { class: "hint", "aria-live": "polite" });
 
     const undoStack = [];
@@ -130,6 +135,8 @@ export function renderArc(root, task, onDone) {
       const size = cellSize(out, 320, 10, 28);
       editor.style.gridTemplateColumns = `repeat(${out[0].length}, ${size}px)`;
       editor.style.setProperty("--cell", `${size}px`);
+      editorSize.textContent = sizeText(out);
+      editorSize.title = sizeTitle(out);
       clear(editor);
       out.forEach((row, r) => row.forEach((v, c) =>
         editor.append(h("div", { class: "cell", "data-r": r, "data-c": c, style: { background: ARC_COLORS[v] } }))));
@@ -250,7 +257,7 @@ export function renderArc(root, task, onDone) {
         h("span", { class: "muted small keys-hint" }, " · keys: 0–9 colour, P paint, E erase (or right-drag), F fill, Ctrl+Z undo")),
       h("div", { class: "arc-work" },
         h("div", { class: "arc-col" }, h("span", { class: "pair-label" }, "Input"), gridView(test.input, 320)),
-        h("div", { class: "arc-col" }, h("span", { class: "pair-label" }, "Your output"), editor),
+        h("div", { class: "arc-col" }, h("span", { class: "pair-label" }, "Your output"), editor, editorSize),
       ),
       controls,
       h("div", { class: "answer-row" }, submit, skip),
