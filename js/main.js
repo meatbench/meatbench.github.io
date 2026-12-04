@@ -1,4 +1,4 @@
-import { h, clear, fmtDuration, logoMark } from "./ui.js";
+import { h, clear, fmtDuration, pixelSteak } from "./ui.js";
 import { createRng, hashString, randomSeed, sample, todayUTC, dailyNumber } from "./core/rng.js";
 import { entriesFor, fmtMonth } from "./core/stats.js";
 import { renderGsm8k } from "./bench/gsm8k.js";
@@ -134,19 +134,44 @@ async function buildRun(mode, tracks, opp) {
 
 let scores;
 
-function heroReceipt() {
-  const line = (a, b, cls = "") => h("div", { class: `r-line shown ${cls}` }, h("span", {}, a), h("span", { class: "r-dots" }), h("span", {}, b));
-  return h("div", { class: "hero-receipt", "aria-hidden": "true" },
-    h("div", { class: "receipt mini" },
-      h("div", { class: "r-head shown" }, h("div", { class: "r-logo" }, logoMark(), "MEATBENCH DELI")),
-      h("hr", { class: "r-sep shown" }),
-      line("MATH", "75%", "r-item"), line("  ≈ GPT-3.5", "PASSED MAR 2023", "r-sub"),
-      line("LOGIC", "70%", "r-item"), line("  ≈ PaLM 540B", "PASSED MAR 2023", "r-sub"),
-      line("PUZZLES", "100%", "r-item"), line("  ≈ beats every model", "NOT PASSED ★", "r-sub win"),
-      h("hr", { class: "r-sep shown" }),
-      line("CATEGORIES HELD", "1/3", "r-total"),
-      h("div", { class: "stamp choice shown" }, h("span", { class: "stamp-top" }, "GRADE"), h("strong", {}, "CHOICE")),
-    ));
+// The launch video's neural net, drawn over the meat.
+const NET_SVG = `<svg viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid slice">
+<g stroke="#f6ecdc" stroke-width="1" fill="none"><polyline points="40,380 120,330 190,350 260,210 330,300 400,260 470,330 540,190 610,240 690,150 760,220 830,170 900,260 960,230"/><path d="M120,330 L260,210 M330,300 L540,190 M400,260 L610,240 M690,150 L900,260 M190,350 L470,330"/></g>
+<g fill="#f6ecdc">${[[40, 380], [120, 330], [190, 350], [260, 210], [330, 300], [400, 260], [470, 330], [540, 190], [610, 240], [690, 150], [760, 220], [830, 170], [900, 260], [960, 230]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 3 ? 3 : 4.5}"/>`).join("")}</g>
+<g fill="#f6ecdc" font-family="Plex Mono, monospace" font-size="9"><text x="126" y="324">w=0.38</text><text x="266" y="204">w=-1.2</text><text x="546" y="184">w=0.03</text><text x="696" y="144">w=0.91</text><text x="906" y="254">w=0.47</text><text x="406" y="254">b=-0.6</text></g></svg>`;
+
+/** The landing hero: a slab of (illustrated) meat, the question, HUMAN-1's model card, and a 56k modem downloading a steak. */
+function meatHero() {
+  const wave = Array.from({ length: 401 }, (_, i) => `${i ? "L" : "M"}${i * 2} ${(23 + Math.sin(i * 0.55) * 14 * Math.sin(i * 0.0314 + 0.4)).toFixed(1)}`).join(" ");
+  const termLines = ["> ATDT 430762*", "RING · ANSWER TONE 2100 Hz", "HANDSHAKE  HUMAN-1 <-> MEATBENCH"];
+  const sticker = (big, small, top) => h("li", { class: "sticker" }, top ? h("span", { class: "sticker-top" }, top) : null, h("b", {}, big), small ? h("small", {}, small) : null);
+  return h("section", { class: "meat-hero" },
+    h("div", { class: "net", "aria-hidden": "true", html: NET_SVG }),
+    h("div", { class: "meat-hero-inner" },
+      h("div", { class: "hero-text" },
+        h("p", { class: "hero-kicker" }, "Evals for biological language models"),
+        h("h1", { class: "hero-title" }, "When did AI ",
+          h("span", { class: "ransom", "aria-hidden": "true" }, ["P", "a", "S", "s"].map((c, i) => h("span", { class: `r${i + 1}` }, c))),
+          h("span", { class: "sr-only" }, "pass"), " you?"),
+        h("p", { class: "hero-lede" }, "Real items from the benchmarks AI labs brag about. Same questions, same grading, no tools. Find out which month you became obsolete."),
+        h("ul", { class: "stickers", "aria-label": "Human-1 model card" },
+          sticker("86 billion neurons", "(give or take)", "HUMAN-1 · MODEL CARD"),
+          sticker("Runs on 20 watts", "(plus snacks)"),
+          sticker("Context window: ~7 items", "(on a good day)"),
+          sticker("Trained on vibes")),
+      ),
+      h("div", { class: "terminal", "aria-hidden": "true" },
+        h("div", { class: "term-bar" }, h("span", {}, "HUMAN-1 · DIAL-UP"), h("span", {}, "56K")),
+        h("div", { class: "term-body" },
+          termLines.map((l, i) => h("div", { class: "term-line", style: { "--i": i } }, l)),
+          h("div", { class: "term-line", style: { "--i": 3 } }, "NEGOTIATING 33600 bps", h("span", { class: "term-cursor" }, "█"))),
+        h("div", { class: "term-dl" },
+          pixelSteak(),
+          h("div", { class: "term-file" }, "meat.gif", h("span", { class: "term-meter" }, h("span", {})), "70% · 32.0 / 45.7 KB")),
+        h("div", { class: "scope", html: `<svg viewBox="0 0 400 46" preserveAspectRatio="none"><path d="${wave}"/></svg>` }),
+      ),
+    ),
+  );
 }
 
 /** Models you can fight: at least two categories on file, newest first. */
@@ -229,14 +254,7 @@ function landing() {
 
   drawModes();
   clear(app).append(
-    h("section", { class: "hero" },
-      h("div", { class: "hero-text" },
-        h("p", { class: "kicker" }, "Evals for biological language models"),
-        h("h1", {}, "When did AI ", h("mark", {}, "pass"), " you?"),
-        h("p", { class: "lede" }, "Real items from the benchmarks AI labs brag about. Same questions, same grading, no tools. Find out which month you became obsolete."),
-      ),
-      heroReceipt(),
-    ),
+    meatHero(),
     h("section", { class: "picker" },
       h("h2", { class: "step" }, h("span", { class: "step-no" }, "1"), "Pick your sides"),
       h("p", { class: "muted small" }, "Math, Logic and Puzzles come with every order. Add more ways to lose:"),

@@ -1,4 +1,4 @@
-import { h, clear, fmtDuration, logoMark, loadLogo } from "./ui.js";
+import { h, clear, fmtDuration, logoMark, loadLogo, loadMeat, arcWall, ARC_COLORS } from "./ui.js";
 import { placement, passedText, passedRangeText, fmtMonth, parseDate } from "./core/stats.js";
 import { dailyNumber, hashString } from "./core/rng.js";
 import { sfx, confetti, shake } from "./fx.js";
@@ -253,6 +253,42 @@ function tierBar(t) {
       h("span", { class: "tier-pct mono" }, `${Math.round(t.share[i] * 100)}%`))));
 }
 
+/**
+ * The era, as in the launch video: HUMAN-1's black box on a wall of ARC pixels that slowly flickers,
+ * and the era's quip as a robot-voice caption.
+ */
+function eraWall(t, kicker) {
+  const canvas = h("canvas", { class: "era-wall-bg", "aria-hidden": "true" });
+  const CELL = 22, seed = 1 + TIERS.indexOf(TIERS.find((x) => x.id === t.id));
+  const paint = () => {
+    const dpr = Math.min(2, window.devicePixelRatio || 1), w = canvas.clientWidth, ht = canvas.clientHeight;
+    if (!w || !ht) return;
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(ht * dpr);
+    const g = canvas.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    arcWall(g, w, ht, CELL, seed);
+  };
+  const ro = new ResizeObserver(paint);
+  ro.observe(canvas);
+  if (!reducedMotion()) {
+    // a few cells change color at a time, like the video's wall
+    const timer = setInterval(() => {
+      if (!canvas.isConnected) { clearInterval(timer); ro.disconnect(); return; }
+      const g = canvas.getContext("2d"), cols = Math.ceil(canvas.clientWidth / CELL), rows = Math.ceil(canvas.clientHeight / CELL);
+      for (let k = 0; k < 3; k++) {
+        g.fillStyle = ARC_COLORS[Math.floor(Math.random() * ARC_COLORS.length)];
+        g.fillRect(Math.floor(Math.random() * cols) * CELL + 1, Math.floor(Math.random() * rows) * CELL + 1, CELL - 2, CELL - 2);
+      }
+    }, 420);
+  }
+  return h("div", { class: "era-wall" }, canvas,
+    h("div", { class: "era-box" },
+      h("h2", { class: "era-h" },
+        h("span", { class: "era-pre" }, kicker, h("br"), `You're ${t.conf < 0.5 ? "probably " : ""}${t.a}`),
+        " ", h("span", { class: "era-name" }, t.name.replace(/-/g, "‑")), h("span", { class: "sr-only" }, "."))),
+    h("p", { class: "robot-cap" }, h("span", { class: "robot-tag" }, "[ROBOT VOICE]"), " ", h("span", { class: "robot-line" }, t.quip)));
+}
+
 const matchLabel = (m) => !m ? "—" : m.above ? `beats every model` : m.entry.model;
 
 /* ---------- timeline chart ---------- */
@@ -352,7 +388,7 @@ function receipt(rows, run, g) {
     h("div", { class: "r-head" }, h("div", { class: "r-logo" }, logoMark(), "MEATBENCH DELI"), h("div", {}, "Fresh benchmarks, daily")),
     h("div", { class: "r-meta" },
       h("span", {}, `ORDER #${orderNo(run)}`),
-      h("span", {}, run.d ? `DAILY #${dailyNumber(run.d)}` : MODE_NAMES[run.m] ?? "RUN")),
+      h("span", {}, `HUMAN-1 · ${run.d ? `DAILY #${dailyNumber(run.d)}` : MODE_NAMES[run.m] ?? "RUN"}`)),
     h("hr", { class: "r-sep" }),
     ...rows.flatMap(({ meta, pl }) => [
       line(`${meta.category.toUpperCase()} (${meta.name})`, `${pct(pl.ci.p)}`, "r-item"),
@@ -395,7 +431,7 @@ async function printReceipt({ el, lines, foot, stamp }, g, animate) {
 
 /* ---------- share card (canvas, receipt style) ---------- */
 
-const STAMP_INK = { a5: "#a87a0a", prime: "#b3261e", choice: "#2e7d4f", select: "#285aa0", ground: "#6e503c" };
+const STAMP_INK = { a5: "#8a6206", prime: "#c3241b", choice: "#2e7d4f", select: "#285aa0", ground: "#6e503c" };
 
 export async function drawCard(rows, run) {
   try { await Promise.all([document.fonts.load('700 30px "Plex Mono"'), document.fonts.load('400 30px "Plex Mono"'), document.fonts.load('800 60px "Bricolage"')]); } catch { /* fall back */ }
@@ -408,10 +444,15 @@ export async function drawCard(rows, run) {
   const mono = (w, s) => `${w} ${s}px "Plex Mono", ui-monospace, Consolas, monospace`;
   const disp = (w, s) => `${w} ${s}px "Bricolage", ui-sans-serif, system-ui, sans-serif`;
 
-  // background: deli counter red with a paper receipt on it
-  x.fillStyle = "#b8352a"; x.fillRect(0, 0, W, H);
-  x.fillStyle = "rgba(255,255,255,0.06)";
-  for (let i = -H; i < W; i += 48) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + H, H); x.lineTo(i + H + 20, H); x.lineTo(i + 20, 0); x.fill(); }
+  // background: the receipt lying on the hero's (illustrated) slab of meat
+  const meat = await loadMeat();
+  x.fillStyle = "#7a1e19"; x.fillRect(0, 0, W, H);
+  if (meat) {
+    const s = Math.max(W / meat.width, H / meat.height);
+    x.drawImage(meat, (W - meat.width * s) / 2, (H - meat.height * s) / 2, meat.width * s, meat.height * s);
+  }
+  x.fillStyle = "rgba(12,4,3,0.18)"; x.fillRect(0, 0, W, H);
+  x.save(); x.translate(W / 2, H / 2); x.rotate(-0.018); x.translate(-W / 2, -H / 2);
 
   const px = 110, pw = W - 220, top = 60, bottom = H - 60;
   x.fillStyle = "#fbf6ec";
@@ -421,7 +462,7 @@ export async function drawCard(rows, run) {
   x.lineTo(px + pw, bottom);
   for (let i = px + pw; i > px; i -= 24) { x.lineTo(i - 12, bottom - 12); x.lineTo(i - 24, bottom); }
   x.closePath();
-  x.shadowColor = "rgba(0,0,0,0.25)"; x.shadowBlur = 30; x.shadowOffsetY = 10;
+  x.shadowColor = "rgba(0,0,0,0.45)"; x.shadowBlur = 40; x.shadowOffsetY = 16;
   x.fill();
   x.shadowColor = "transparent";
 
@@ -437,7 +478,7 @@ export async function drawCard(rows, run) {
     x.textAlign = "left"; x.fillText(label, x0 + s + gap, y); x.textAlign = "center";
   } else x.fillText("🥩 MEATBENCH DELI", W / 2, y);
   y += 44; x.font = mono(400, 24); x.fillStyle = muted;
-  x.fillText(run.d ? `DAILY #${dailyNumber(run.d)} · ORDER #${orderNo(run)}` : `WHEN DID AI PASS YOU? · ORDER #${orderNo(run)}`, W / 2, y);
+  x.fillText(`HUMAN-1 · ${run.d ? `DAILY #${dailyNumber(run.d)}` : MODE_NAMES[run.m] ?? "RUN"} · ORDER #${orderNo(run)}`, W / 2, y);
   y += 70;
   const vs = versusFor(rows, run);
   const head = vs ? `Me ${vs.w}–${vs.l} ${vs.opp.name}` : om ? `I'm ${tierPhrase(om.tier)}` : "I'm a human. Allegedly.";
@@ -470,24 +511,28 @@ export async function drawCard(rows, run) {
   y -= 20; dash(); y += 50;
   row("CATEGORIES HELD", `${rows.filter((r) => !r.pl.passed).length}/${rows.length}`, mono(700, 30));
 
-  // stamp
+  // stamp: an ink outline, like the launch video's PRIME
   x.save();
-  x.translate(W / 2, y + 160);
-  x.rotate(-0.08);
+  x.translate(W / 2 + 30, y + 160);
+  x.rotate(-0.14);
+  x.globalCompositeOperation = "multiply"; x.globalAlpha = 0.92;
   const ink2 = STAMP_INK[g.cls] ?? STAMP_INK.prime;
+  x.strokeStyle = ink2; x.lineWidth = 10;
+  x.strokeRect(-200, -94, 400, 188);
   x.fillStyle = ink2;
-  x.fillRect(-180, -84, 360, 168);
-  x.strokeStyle = "rgba(255,250,240,0.85)"; x.lineWidth = 3;
-  x.strokeRect(-168, -72, 336, 144);
-  x.fillStyle = "#fffaf0";
   x.textAlign = "center";
-  x.font = mono(700, 18); x.fillText("MEATBENCH GRADE", 0, -38);
-  x.font = disp(800, g.name.length > 8 ? 46 : 62); x.fillText(g.name, 0, 22);
-  x.font = mono(400, 15); x.fillText(g.sub.toUpperCase().slice(0, 34), 0, 54);
+  x.font = mono(700, 18); x.fillText("MEATBENCH GRADE", 0, -54);
+  let size = 112;
+  do { x.font = disp(800, size); x.fontStretch = "condensed"; size -= 4; } while (x.measureText(g.name).width > 350 && size > 40);
+  x.fillText(g.name, 0, 36);
+  x.fontStretch = "normal";
+  x.font = mono(700, 15); x.fillText(g.sub.toUpperCase().slice(0, 34), 0, 72);
   x.restore();
+  x.restore(); // the receipt's tilt
 
-  x.textAlign = "center"; x.fillStyle = "#fbf6ec"; x.font = mono(400, 22);
-  x.fillText("Real benchmark items vs published model scores", W / 2, H - 22);
+  x.fillStyle = "rgba(11,7,6,0.86)"; x.fillRect(0, H - 46, W, 46);
+  x.textAlign = "center"; x.fillStyle = "#f6ecdc"; x.font = mono(400, 21);
+  x.fillText("Real benchmark items vs published model scores · meatbench.github.io", W / 2, H - 16);
   return c;
 }
 
@@ -578,11 +623,9 @@ export function renderResults(root, scoresData, run, { shared = false, onRestart
       h("div", { class: "results-top" },
         h("div", { class: "results-intro" },
           vs ? versusPanel(vs) : null,
-          h("p", { class: "kicker" }, run.d ? `Daily #${dailyNumber(run.d)} · your model card` : "Your model card"),
           om
-            ? h("h2", { class: "headline-title" }, `You're ${om.tier.conf < 0.5 ? "probably " : ""}${om.tier.a} `, h("mark", {}, om.tier.name.replace(/-/g, "‑")), ".")
-            : h("h2", { class: "headline-title" }, hl.title),
-          om ? h("p", { class: "muted" }, om.tier.quip) : null,
+            ? eraWall(om.tier, run.d ? `HUMAN-1 · Daily #${dailyNumber(run.d)} · model card` : "HUMAN-1 · model card")
+            : [h("p", { class: "kicker" }, run.d ? `Daily #${dailyNumber(run.d)} · your model card` : "Your model card"), h("h2", { class: "headline-title" }, hl.title)],
           om ? tierBar(om.tier) : null,
           om ? h("p", { class: "muted small" }, "Closest single model: ", h("strong", {}, om.name), ` (${om.org}, ${fmtMonth(om.released)}). `,
             om.ties.length ? tiesLine(om.ties) : null,

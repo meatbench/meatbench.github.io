@@ -77,6 +77,7 @@ body {
     repeating-linear-gradient(115deg, transparent 0 22px, rgba(120, 90, 60, 0.025) 22px 23px),
     repeating-linear-gradient(25deg, transparent 0 31px, rgba(120, 90, 60, 0.02) 31px 32px);
   min-height: 100vh;
+  overflow-x: clip; /* full-bleed bands use 100vw, which includes the scrollbar */
 }
 a { color: var(--accent); }
 .wrap { max-width: 880px; margin: 0 auto; padding: 0 16px; }
@@ -133,22 +134,84 @@ mark { background: none; color: inherit; }
 .kicker.subtle { color: var(--muted); }
 
 /* ---------- landing ---------- */
-.hero { display: grid; grid-template-columns: 1fr; gap: 24px; align-items: center; padding: 24px 0 8px; }
-@media (min-width: 760px) { .hero { grid-template-columns: 1.4fr 1fr; } }
-.hero h1 {
-  font-size: clamp(2.6rem, 7.5vw, 4.4rem); line-height: 0.98; margin: 6px 0 16px;
-  letter-spacing: -0.035em; font-weight: 800; font-stretch: 85%;
+/* Colors from the launch video. The hero is a poster: it looks the same in both themes. */
+:root { --v-ink: #0b0706; --v-fat: #f6ecdc; --v-amber: #ffb347; --v-gold: #f0b14b; --v-red: #d6332a; --v-deep: #7a1e19; --v-mint: #9fd3c7; --arc-yellow: #FFDC00; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.meat-hero {
+  position: relative; isolation: isolate; overflow: hidden; color: var(--v-fat);
+  width: 100vw; margin: 0 0 8px calc(50% - 50vw); padding: 34px 0 40px;
+  background: linear-gradient(rgba(12, 4, 3, 0.08), rgba(12, 4, 3, 0.4)), var(--v-deep) url("../img/meat.webp") center / cover;
 }
-.hero mark {
-  position: relative; white-space: nowrap; color: var(--accent);
+.meat-hero .net { position: absolute; inset: 0; z-index: -1; opacity: 0.4; pointer-events: none; }
+.meat-hero .net svg { width: 100%; height: 100%; display: block; }
+.meat-hero-inner { max-width: 880px; margin: 0 auto; padding: 0 16px; display: grid; gap: 26px; align-items: center; }
+@media (min-width: 760px) { .meat-hero-inner { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); } }
+.hero-kicker {
+  display: inline-block; margin: 0 0 12px; padding: 4px 9px; background: var(--v-ink); color: var(--v-fat);
+  font: 700 0.75rem var(--mono); letter-spacing: 0.14em; text-transform: uppercase;
 }
-.hero mark::after {
-  content: ""; position: absolute; left: -2%; right: -2%; bottom: 0.06em; height: 0.18em;
-  background: var(--gold); border-radius: 99px; z-index: -1; transform: rotate(-1.5deg); opacity: 0.6;
+.hero-title {
+  margin: 0 0 18px; font-size: clamp(3.1rem, 11vw, 6rem); line-height: 0.84; font-weight: 800; font-stretch: 75%;
+  text-transform: uppercase; letter-spacing: -0.005em;
+  /* the video's RGB split, plus a hard shadow so it reads on any part of the meat */
+  text-shadow: -0.03em 0 0 #2b59ff, 0.03em 0 0 #ff2a6d, 0.045em 0.06em 0 var(--v-ink);
 }
-.lede { font-size: 1.15rem; color: var(--muted); margin: 0; max-width: 34em; }
-.hero-receipt { display: flex; justify-content: center; }
-.hero-receipt .receipt { transform: rotate(2deg); }
+/* ransom-note "pass": a different scrap per letter */
+.ransom { display: inline-flex; gap: 0.03em; text-shadow: none; }
+.ransom span { display: inline-block; line-height: 0.95; padding: 0.02em 0.07em 0; box-shadow: 0.05em 0.06em 0 rgba(11, 7, 6, 0.55); text-transform: none; }
+.ransom .r1 { background: var(--v-fat); color: var(--v-red); transform: rotate(-4deg); }
+.ransom .r2 { background: var(--v-gold); color: var(--v-ink); font: italic 700 0.92em Georgia, "Times New Roman", serif; transform: rotate(3deg) translateY(-0.05em); }
+.ransom .r3 { background: #fff; color: var(--v-ink); font: 700 0.8em var(--mono); padding-top: 0.08em; transform: rotate(-2deg) translateY(0.04em); }
+.ransom .r4 { background: var(--v-mint); color: var(--v-ink); font-weight: 300; font-stretch: 100%; transform: rotate(5deg); }
+.hero-lede {
+  display: inline-block; max-width: 31em; margin: 0; padding: 10px 14px; background: var(--v-fat); color: #2a1d17;
+  font-size: 1.05rem; transform: rotate(-0.6deg); box-shadow: 6px 7px 0 rgba(11, 7, 6, 0.45);
+}
+/* HUMAN-1's model card, as stickers slapped on the meat */
+.stickers { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 12px; margin: 18px 0 0; }
+.sticker { background: var(--v-ink); color: var(--v-fat); padding: 5px 10px 4px; line-height: 1; box-shadow: 4px 5px 0 rgba(11, 7, 6, 0.35); }
+.sticker b { display: block; font: 800 1.35rem/1 var(--font); font-stretch: 75%; text-transform: uppercase; }
+.sticker small { font: 0.72rem var(--mono); color: #cdbba8; }
+.sticker-top { display: block; margin-bottom: 2px; font: 700 0.56rem var(--mono); letter-spacing: 0.14em; color: #cdbba8; }
+.sticker:nth-child(1) { transform: rotate(-3deg); }
+.sticker:nth-child(2) { transform: rotate(2deg) translateY(4px); }
+.sticker:nth-child(3) { transform: rotate(-1.5deg); }
+.sticker:nth-child(4) { transform: rotate(3.5deg); background: var(--v-gold); color: var(--v-ink); }
+
+/* the amber dial-up terminal: types in once, then the scope keeps wobbling */
+.terminal {
+  position: relative; overflow: hidden; background: #050302; color: var(--v-amber); font: 0.82rem/1.55 var(--mono);
+  border: 1px solid #3a2410; box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.7); transform: rotate(1.2deg);
+}
+.terminal::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(transparent 0 2px, rgba(0, 0, 0, 0.28) 2px 4px); }
+.term-bar { display: flex; justify-content: space-between; padding: 2px 10px; background: var(--v-amber); color: #050302; font-weight: 700; font-size: 0.7rem; letter-spacing: 0.1em; }
+.term-body, .term-file { text-shadow: 0 0 6px rgba(255, 179, 71, 0.55); }
+.term-body { padding: 10px 14px 6px; white-space: pre; }
+.term-line { animation: term-type 0.45s steps(18) backwards; animation-delay: calc(0.25s + var(--i) * 0.4s); }
+@keyframes term-type { from { clip-path: inset(0 100% 0 0); } }
+.term-cursor { animation: term-blink 1s steps(1) infinite; }
+@keyframes term-blink { 50% { opacity: 0; } }
+.term-dl { display: flex; align-items: center; gap: 14px; padding: 0 14px 4px; }
+.px-steak {
+  width: 96px; height: 96px; image-rendering: pixelated; clip-path: inset(0 0 30% 0);
+  animation: steak-load 1.2s steps(7) 1.6s backwards;
+}
+@keyframes steak-load { from { clip-path: inset(0 0 100% 0); } }
+.term-file { display: flex; flex-direction: column; gap: 3px; font-size: 0.72rem; }
+.term-meter { display: block; width: 120px; height: 10px; border: 1px solid var(--v-amber); padding: 1px; }
+.term-meter span { display: block; height: 100%; width: 70%; background: repeating-linear-gradient(90deg, var(--v-amber) 0 9px, transparent 9px 12px); animation: meter-load 1.2s steps(7) 1.6s backwards; }
+@keyframes meter-load { from { width: 0; } }
+.scope { height: 46px; overflow: hidden; }
+.scope svg { display: block; width: 200%; height: 100%; animation: scope-run 7s linear infinite; }
+.scope path { fill: none; stroke: var(--v-amber); stroke-width: 1.6; filter: drop-shadow(0 0 3px rgba(255, 179, 71, 0.8)); }
+@keyframes scope-run { to { transform: translateX(-50%); } }
+
+@media (max-width: 620px) {
+  .meat-hero { padding: 24px 0 28px; }
+  .terminal { display: none; }
+  .sticker b { font-size: 1.1rem; }
+}
 
 .step { display: flex; align-items: center; gap: 10px; font-size: 1.3rem; margin: 28px 0 6px; letter-spacing: -0.01em; }
 .step-no {
@@ -183,8 +246,13 @@ mark { background: none; color: inherit; }
 }
 .ticket:hover { transform: translateY(-2px); }
 .ticket:active { transform: translateY(0) scale(0.98); }
-.ticket.daily { background: #c3352b; color: #fffaf0; border-color: #c3352b; }
-.ticket.daily .ticket-desc { border-color: rgba(255, 250, 240, 0.35); }
+/* the Daily ticket is cut from the hero's slab */
+.ticket.daily {
+  color: #fffaf0; border-color: var(--v-deep);
+  background: linear-gradient(rgba(12, 4, 3, 0.42), rgba(12, 4, 3, 0.66)), var(--v-deep) url("../img/meat.webp") 30% 40% / 900px auto;
+}
+.ticket.daily .ticket-title { font-stretch: 75%; text-transform: uppercase; font-size: 2rem; line-height: 1; }
+.ticket.daily .ticket-desc { border-color: rgba(255, 250, 240, 0.35); opacity: 1; }
 .ticket-tag { font: 700 0.72rem var(--mono); letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; }
 .ticket-title { font-weight: 800; font-size: 1.6rem; letter-spacing: -0.02em; line-height: 1.1; }
 .ticket-time { font: 700 0.9rem var(--mono); color: var(--accent); }
@@ -344,12 +412,10 @@ textarea.prose { font: 1rem/1.55 var(--font); }
           mask: linear-gradient(#000 0 0) top / 100% calc(100% - 10px) no-repeat,
                 conic-gradient(from -45deg at bottom, #000 90deg, transparent 0) bottom / 20px 10px repeat-x;
 }
-.receipt.mini { width: 290px; font-size: 0.78rem; padding: 18px 18px 28px; }
 .receipt > * { opacity: 0; transform: translateY(-3px); transition: opacity 0.15s, transform 0.15s; }
 .receipt > .shown { opacity: 1; transform: none; }
 .r-head { text-align: center; color: #7a6656; font-size: 0.8rem; }
 .r-logo { font: 800 1.35rem var(--font); color: #2a1d17; letter-spacing: -0.01em; }
-.receipt.mini .r-logo { font-size: 1.05rem; }
 .r-meta { display: flex; justify-content: space-between; color: #7a6656; font-size: 0.78rem; margin-top: 8px; }
 .r-sep { border: 0; border-top: 2px dashed #cdbb9e; margin: 10px 0; }
 .r-line { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
@@ -365,25 +431,23 @@ textarea.prose { font: 1rem/1.55 var(--font); }
   height: 38px; margin: 10px auto 0; width: 70%;
   background: repeating-linear-gradient(90deg, #2a1d17 0 2px, transparent 2px 4px, #2a1d17 4px 5px, transparent 5px 9px, #2a1d17 9px 12px, transparent 12px 14px);
 }
+/* a rubber stamp in ink, like the video's PRIME */
 .stamp {
-  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;
-  width: max-content; max-width: 90%; margin: 18px auto 8px; padding: 10px 18px;
-  background: var(--stamp, #b3261e); color: #fffaf0; border-radius: 6px; text-align: center;
-  box-shadow: inset 0 0 0 3px var(--stamp, #b3261e), inset 0 0 0 5px rgba(255, 250, 240, 0.85), 0 6px 18px -8px rgba(0, 0, 0, 0.5);
-  font-family: var(--mono); pointer-events: none;
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  width: max-content; max-width: 90%; margin: 18px auto 8px; padding: 6px 16px 5px;
+  background: transparent; color: var(--stamp, #c3241b); border: 5px solid var(--stamp, #c3241b); border-radius: 3px; text-align: center;
+  mix-blend-mode: multiply; font-family: var(--mono); pointer-events: none;
 }
-.stamp strong { font: 800 1.9rem/1 var(--font); letter-spacing: 0.02em; }
+.stamp strong { font: 800 2.7rem/0.95 var(--font); font-stretch: 75%; letter-spacing: 0.01em; }
 .stamp-top, .stamp-sub { font-size: 0.62rem; letter-spacing: 0.14em; font-weight: 700; }
 .stamp-sub { max-width: 18em; letter-spacing: 0.06em; text-transform: uppercase; }
-.stamp.a5 { --stamp: #a87a0a; }
-.stamp.prime { --stamp: #b3261e; }
+.stamp.a5 { --stamp: #8a6206; }
+.stamp.prime { --stamp: #c3241b; }
 .stamp.choice { --stamp: #2e7d4f; }
 .stamp.select { --stamp: #285aa0; }
 .stamp.ground { --stamp: #6e503c; }
-.receipt.mini .stamp { margin-top: 12px; padding: 6px 14px; }
-.receipt.mini .stamp strong { font-size: 1.3rem; }
-.receipt > .stamp { opacity: 0; transform: rotate(-4deg); }
-.receipt > .stamp.shown { opacity: 1; transform: rotate(-4deg); }
+.receipt > .stamp { opacity: 0; transform: rotate(-9deg); }
+.receipt > .stamp.shown { opacity: 0.92; transform: rotate(-9deg); }
 .receipt > .stamp.slam { animation: stamp-slam 0.3s cubic-bezier(.3,1.5,.5,1); }
 @keyframes stamp-slam { from { transform: rotate(-12deg) scale(2.2); opacity: 0; } }
 
@@ -452,7 +516,6 @@ summary { cursor: pointer; color: var(--muted); font-weight: 600; }
   .keys-hint { display: none; }
   .hud-right { gap: 8px; }
   .q-card { padding: 16px; }
-  .hero-receipt { display: none; }
   .topbar .tag { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -461,13 +524,36 @@ summary { cursor: pointer; color: var(--muted); font-weight: 600; }
 .approx { font-family: var(--mono); color: var(--muted); }
 
 /* era fit bar on the results page */
-.tier-bar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 10px 0 12px; }
-.tier-seg { position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; height: 74px; padding: 0 2px 4px; border-radius: 6px; background: var(--bg-2); border: 1px solid var(--line); overflow: hidden; text-align: center; }
-.tier-fill { position: absolute; inset: auto 0 0 0; height: calc(var(--w) * 100%); background: var(--accent-soft); }
-.tier-seg.best .tier-fill { background: var(--accent); }
-.tier-label, .tier-pct { position: relative; font-size: 0.72rem; line-height: 1.1; }
-.tier-pct { opacity: 0.75; }
-.tier-seg.best .tier-label, .tier-seg.best .tier-pct { color: var(--accent-ink); font-weight: 700; opacity: 1; }
+/* era fit as an LED meter: one column per era, labels underneath */
+.tier-bar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 14px 0 12px; }
+.tier-seg {
+  display: grid; grid-template-rows: 54px auto auto; row-gap: 2px; text-align: center;
+  background: linear-gradient(var(--bg-2), var(--bg-2)) top / 100% 54px no-repeat;
+}
+.tier-fill {
+  align-self: end; height: calc(var(--w) * 100%);
+  background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--accent) 38%, transparent) 0 6px, transparent 6px 8px);
+}
+.tier-seg.best .tier-fill { background: repeating-linear-gradient(0deg, var(--accent) 0 6px, transparent 6px 8px); }
+.tier-label, .tier-pct { font: 0.7rem/1.15 var(--mono); overflow-wrap: anywhere; }
+.tier-label { margin-top: 3px; }
+.tier-pct { color: var(--muted); }
+.tier-seg.best .tier-label, .tier-seg.best .tier-pct { color: var(--ink); font-weight: 700; }
+
+/* the era: HUMAN-1's box on a wall of ARC pixels (from the launch video) */
+.era-wall { position: relative; isolation: isolate; padding: 44px 30px 26px; background: #111; }
+@media (max-width: 520px) { .era-wall { padding: 26px 16px 18px; } }
+.era-wall-bg { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; display: block; }
+.era-box { background: var(--v-ink); color: var(--v-fat); padding: 14px 18px 12px; box-shadow: 8px 9px 0 rgba(0, 0, 0, 0.4); }
+.era-h { margin: 0; font-weight: 400; }
+.era-pre { display: block; font: 700 0.74rem/1.5 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--v-amber); }
+.era-name {
+  display: block; margin-top: 6px; color: var(--arc-yellow); text-transform: uppercase;
+  font: 800 clamp(2.5rem, 8vw, 3.9rem)/0.88 var(--font); font-stretch: 75%;
+}
+.robot-cap { display: inline-block; margin: 12px 0 0; padding: 5px 10px; background: rgba(0, 0, 0, 0.88); color: var(--v-fat); font: 700 0.88rem/1.45 var(--mono); }
+.robot-tag { color: var(--v-amber); }
+.robot-line { text-transform: lowercase; }
 
 /* head-to-head */
 .vs-picker { display: grid; gap: 10px; max-width: 560px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
@@ -496,8 +582,7 @@ summary { cursor: pointer; color: var(--muted); font-weight: 600; }
   .vs-table th, .vs-table td { padding-right: 8px; }
   .vs-side strong { font-size: 2.4rem; }
   .vs-name { font-size: 0.95rem; }
-  .tier-label, .tier-pct { font-size: 0.62rem; }
-  .tier-seg { height: 64px; }
+  .tier-label, .tier-pct { font-size: 0.6rem; }
 }
 details.sources { overflow-x: auto; max-width: 100%; }
 @media (max-width: 520px) { details.sources table { font-size: 0.8rem; } }
