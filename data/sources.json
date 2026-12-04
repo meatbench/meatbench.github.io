@@ -1,0 +1,63 @@
+{
+  "gsm8k": {
+    "repo": "openai/grade-school-math",
+    "commit": "3101c7d5072418e28b9008a6636bde82a006892c",
+    "items": 1319
+  },
+  "arc1": {
+    "repo": "fchollet/ARC-AGI",
+    "commit": "399030444e0ab0cc8b4e199870fb20b863846f34",
+    "items": 400
+  },
+  "arc2": {
+    "repo": "arcprize/ARC-AGI-2",
+    "commit": "f3283f727488ad98fe575ea6a5ac981e4a188e49",
+    "items": 120
+  },
+  "bbh": {
+    "repo": "suzgunmirac/BIG-Bench-Hard",
+    "commit": "9ee07bd481feebf959a6b59d61ea57bdcf30964d",
+    "items": 6511,
+    "tasks": 27
+  },
+  "humaneval": {
+    "repo": "openai/human-eval",
+    "commit": "b9453e8f1865df0a0057a1383767caa400acfbcf",
+    "items": 164
+  },
+  "simpleqa": {
+    "repo": "openai/simple-evals",
+    "commit": "652c89d0ca9df547706735883097e9537d40dc47",
+    "items": 4325
+  },
+  "pyodide": {
+    "repo": "pyodide/pyodide",
+    "release": "314.0.8",
+    "files": [
+      "package.json",
+      "pyodide-lock.json",
+      "pyodide.asm.mjs",
+      "pyodide.asm.wasm",
+      "pyodide.js",
+      "pyodide.mjs",
+      "python_stdlib.zip"
+    ]
+  },
+  "ifeval": {
+    "repo": "google-research/google-research",
+    "commit": "3f50d68e50ea49b01f476b4ff77fa473168a9dd7",
+    "items": 446,
+    "of": 541
+  },
+  "fonts": {
+    "repo": "google/fonts",
+    "commit": "659809eda7ec80537c26fcc286990c183a71dab0",
+    "files": [
+      "BricolageGrotesque.ttf",
+      "IBMPlexMono-Bold.ttf",
+      "IBMPlexMono-Regular.ttf",
+      "OFL-BricolageGrotesque.txt",
+      "OFL-IBMPlexMono.txt"
+    ]
+  }
+}

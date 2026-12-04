@@ -1,0 +1,2005 @@
+{
+ "_readme": "Published model scores. Every entry needs a source. verified=true means the number was confirmed against the cited source or a reputable secondary table; verified=false entries are shown hollow and marked 'unverified' in the UI until someone checks them. 'estimated' marks a date or number we approximated. 'estimate': true marks a score we guessed (saturated benchmarks that labs stopped reporting); shown as 'est.' in the UI.",
+ "benchmarks": {
+  "gsm8k": {
+   "name": "GSM8K",
+   "category": "Math",
+   "blurb": "Grade-school math word problems. Type the final number.",
+   "metric": "Accuracy, exact match on the final number",
+   "humanBaselines": []
+  },
+  "bbh": {
+   "name": "BIG-Bench Hard",
+   "category": "Logic",
+   "blurb": "Short logic, counting and reasoning puzzles. Pick an option or type the exact answer.",
+   "metric": "Accuracy (exact match), averaged over the 27 subtasks. Models: 3-shot chain-of-thought",
+   "humanBaselines": [
+    {
+     "label": "Avg. human rater",
+     "score": 67.7,
+     "verified": true,
+     "source": "https://arxiv.org/abs/2210.09261"
+    }
+   ]
+  },
+  "arc1": {
+   "name": "ARC-AGI-1",
+   "category": "Puzzles",
+   "blurb": "Find the rule in the examples, then paint the output grid. 2 attempts per grid.",
+   "metric": "Fraction of test grids exactly right (2 attempts each), public evaluation set",
+   "humanBaselines": [
+    {
+     "label": "Avg. human (H-ARC study)",
+     "score": 64.2,
+     "verified": false,
+     "source": "https://arxiv.org/abs/2409.01374"
+    }
+   ]
+  },
+  "simpleqa": {
+   "name": "SimpleQA",
+   "category": "Trivia",
+   "blurb": "Short, hard fact questions. Answer from memory, then grade yourself honestly against the official answer.",
+   "metric": "% correct. Models are graded by a model; you grade yourself",
+   "humanBaselines": []
+  },
+  "humaneval": {
+   "name": "HumanEval",
+   "category": "Coding",
+   "blurb": "Write a Python function that passes hidden tests. Runs right in your browser.",
+   "metric": "pass@1: one submission per problem against the official tests",
+   "humanBaselines": []
+  },
+  "ifeval": {
+   "name": "IFEval",
+   "category": "Writing",
+   "blurb": "Follow writing instructions to the letter: no commas, all lowercase, exactly 3 bullets… Every constraint must pass.",
+   "metric": "Prompt-level strict accuracy (all instructions followed). You get the 446 of 541 prompts that don't need long essays or language detection, so the comparison is approximate. Vendor-reported scores may use a different IFEval average",
+   "humanBaselines": []
+  },
+  "arc2": {
+   "name": "ARC-AGI-2",
+   "category": "Hard puzzles",
+   "blurb": "Like Puzzles, but much harder. This is where humans still beat most models.",
+   "metric": "Fraction of test grids exactly right (2 attempts each). You get public-set tasks; model scores are from ARC Prize's semi-private set, which is designed to be the same difficulty",
+   "humanBaselines": [
+    {
+     "label": "Human panel avg. (ARC Prize)",
+     "score": 60,
+     "verified": true,
+     "source": "https://arcprize.org/arc-agi/2/",
+     "note": "Another analysis of the paper puts the average at 53% or lower"
+    }
+   ]
+  }
+ },
+ "scores": [
+  {
+   "benchmark": "gsm8k",
+   "model": "GPT-3 175B (fine-tuned + verifier)",
+   "org": "OpenAI",
+   "released": "2021-10-27",
+   "score": 55.0,
+   "setting": "fine-tuned, verifier",
+   "source": "https://arxiv.org/abs/2110.14168",
+   "verified": true,
+   "note": "Quoted as prior SOTA (55%) in Google's chain-of-thought post"
+  },
+  {
+   "benchmark": "gsm8k",
+   "model": "PaLM 540B",
+   "org": "Google",
+   "released": "2022-04-04",
+   "score": 56.9,
+   "setting": "8-shot CoT",
+   "source": "https://arxiv.org/abs/2201.11903",
+   "verified": true
+  },
+  {
+   "benchmark": "gsm8k",
+   "model": "GPT-3.5",
+   "org": "OpenAI",
+   "released": "2022-11-30",
+   "score": 57.1,
+   "setting": "5-shot",
+   "source": "https://arxiv.org/abs/2303.08774",
+   "verified": true
+  },
+  {
+   "benchmark": "gsm8k",
+   "model": "GPT-4",
+   "org": "OpenAI",
+   "released": "2023-03-14",
+   "score": 92.0,
+   "setting": "5-shot CoT",
+   "source": "https://arxiv.org/abs/2303.08774",
+   "verified": true,
+   "note": "Part of the GSM8K training set was in GPT-4's pre-training mix"
+  },
+  {
+   "benchmark": "gsm8k",
+   "model": "Llama 2 70B",
+   "org": "Meta",
+   "released": "2023-07-18",
+   "score": 56.8,
+   "setting": "8-shot",
+   "source": "https://arxiv.org/abs/2307.09288",
+   "verified": false,
+   "note": "Matches third-party leaderboards; not yet checked against the paper"
+  },
+  {
+   "benchmark": "gsm8k",
+   "model": "Mistral 7B",
+   "org": "Mistral",
+   "released": "2023-09-27",
+   "score": 52.2,
+   "setting": "maj@8",
+   "source": "https://arxiv.org/abs/2310.06825",
+   "verified": false
+  },
+  {
+   "benchmark": "gsm8k",
+   "model": "Gemini Ultra",
+   "org": "Google",
+   "released": "2023-12-06",
+   "score": 94.4,
+   "setting": "maj@32",
+   "source": "https://arxiv.org/abs/2312.11805",
+   "verified": false,
+   "note": "Matches third-party leaderboards; not yet checked against the report"
+  },
+  {
+   "benchmark": "gsm8k",
+   "model": "Claude 3 Opus",
+   "org": "Anthropic",
+   "released": "2024-03-04",
+   "score": 95.0,
+   "setting": "0-shot CoT",
+   "source": "https://www.anthropic.com/news/claude-3-family",
+   "verified": true
+  },
+  {
+   "benchmark": "gsm8k",
+   "model": "Claude 3.5 Sonnet",
+   "org": "Anthropic",
+   "released": "2024-06-20",
+   "score": 96.4,
+   "setting": "0-shot CoT",
+   "source": "https://www.anthropic.com/news/claude-3-5-sonnet",
+   "verified": true
+  },
+  {
+   "benchmark": "gsm8k",
+   "model": "Llama 3.1 405B",
+   "org": "Meta",
+   "released": "2024-07-23",
+   "score": 96.8,
+   "setting": "8-shot CoT",
+   "source": "https://ai.meta.com/blog/meta-llama-3-1/",
+   "verified": true
+  },
+  {
+   "benchmark": "gsm8k",
+   "model": "Qwen2.5 72B",
+   "org": "Alibaba",
+   "released": "2024-09-19",
+   "score": 95.8,
+   "setting": "vendor-reported",
+   "source": "https://qwenlm.github.io/blog/qwen2.5-llm/",
+   "verified": false
+  },
+  {
+   "benchmark": "gsm8k",
+   "model": "Gemma 3 27B",
+   "org": "Google",
+   "released": "2025-03-12",
+   "score": 95.9,
+   "setting": "vendor-reported",
+   "source": "https://arxiv.org/abs/2503.19786",
+   "verified": false
+  },
+  {
+   "benchmark": "gsm8k",
+   "model": "GPT-5",
+   "org": "OpenAI",
+   "released": "2025-08-07",
+   "score": 97.0,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "gsm8k",
+   "model": "Claude Opus 5",
+   "org": "Anthropic",
+   "released": "2026-07-24",
+   "score": 97.5,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "gsm8k",
+   "model": "GPT-6 Astra",
+   "org": "OpenAI",
+   "released": "2026-09-02",
+   "score": 97.5,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "gsm8k",
+   "model": "Claude Opus 5.5",
+   "org": "Anthropic",
+   "released": "2026-09-22",
+   "score": 97.5,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "gsm8k",
+   "model": "Claude Fable 5.2",
+   "org": "Anthropic",
+   "released": "2026-11-09",
+   "score": 98.0,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "gsm8k",
+   "model": "Gemini 4 Carbon",
+   "org": "Google",
+   "released": "2026-11-10",
+   "score": 97.5,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "gsm8k",
+   "model": "GPT-6.2 Astra",
+   "org": "OpenAI",
+   "released": "2026-11-17",
+   "score": 98.0,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "bbh",
+   "model": "Codex (code-davinci-002)",
+   "org": "OpenAI",
+   "released": "2022-03-15",
+   "score": 73.9,
+   "setting": "3-shot CoT",
+   "source": "https://arxiv.org/abs/2210.09261",
+   "verified": false,
+   "estimated": true,
+   "note": "Release date approximate"
+  },
+  {
+   "benchmark": "bbh",
+   "model": "PaLM 540B",
+   "org": "Google",
+   "released": "2022-04-04",
+   "score": 65.2,
+   "setting": "3-shot CoT",
+   "source": "https://arxiv.org/abs/2210.09261",
+   "verified": false
+  },
+  {
+   "benchmark": "bbh",
+   "model": "GPT-3.5 Turbo",
+   "org": "OpenAI",
+   "released": "2023-03-01",
+   "score": 71.0,
+   "setting": "3-shot CoT (independent eval)",
+   "source": "https://arxiv.org/abs/2312.11444",
+   "verified": true
+  },
+  {
+   "benchmark": "bbh",
+   "model": "GPT-4",
+   "org": "OpenAI",
+   "released": "2023-03-14",
+   "score": 83.1,
+   "setting": "3-shot CoT",
+   "source": "https://arxiv.org/abs/2312.11805",
+   "verified": true,
+   "note": "As cited in the Claude 3 model card (from the Gemini report)"
+  },
+  {
+   "benchmark": "bbh",
+   "model": "Llama 2 70B",
+   "org": "Meta",
+   "released": "2023-07-18",
+   "score": 51.2,
+   "setting": "3-shot",
+   "source": "https://arxiv.org/abs/2307.09288",
+   "verified": false
+  },
+  {
+   "benchmark": "bbh",
+   "model": "Gemini Ultra",
+   "org": "Google",
+   "released": "2023-12-06",
+   "score": 83.6,
+   "setting": "3-shot CoT",
+   "source": "https://arxiv.org/abs/2312.11805",
+   "verified": false
+  },
+  {
+   "benchmark": "bbh",
+   "model": "Mixtral 8x7B",
+   "org": "Mistral",
+   "released": "2023-12-11",
+   "score": 60.8,
+   "setting": "3-shot CoT (independent eval)",
+   "source": "https://arxiv.org/abs/2312.11444",
+   "verified": true
+  },
+  {
+   "benchmark": "bbh",
+   "model": "Claude 3 Opus",
+   "org": "Anthropic",
+   "released": "2024-03-04",
+   "score": 86.8,
+   "setting": "3-shot CoT",
+   "source": "https://www.anthropic.com/news/claude-3-family",
+   "verified": true
+  },
+  {
+   "benchmark": "bbh",
+   "model": "Claude 3.5 Sonnet",
+   "org": "Anthropic",
+   "released": "2024-06-20",
+   "score": 93.1,
+   "setting": "3-shot CoT",
+   "source": "https://www.anthropic.com/news/claude-3-5-sonnet",
+   "verified": true
+  },
+  {
+   "benchmark": "bbh",
+   "model": "DeepSeek-V3 (base)",
+   "org": "DeepSeek",
+   "released": "2024-12-26",
+   "score": 87.5,
+   "setting": "3-shot",
+   "source": "https://arxiv.org/abs/2412.19437",
+   "verified": false
+  },
+  {
+   "benchmark": "bbh",
+   "model": "Gemma 3 27B",
+   "org": "Google",
+   "released": "2025-03-12",
+   "score": 87.6,
+   "setting": "vendor-reported",
+   "source": "https://arxiv.org/abs/2503.19786",
+   "verified": false
+  },
+  {
+   "benchmark": "bbh",
+   "model": "GPT-5",
+   "org": "OpenAI",
+   "released": "2025-08-07",
+   "score": 93.0,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "bbh",
+   "model": "Claude Opus 5",
+   "org": "Anthropic",
+   "released": "2026-07-24",
+   "score": 95.0,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "bbh",
+   "model": "GPT-6 Astra",
+   "org": "OpenAI",
+   "released": "2026-09-02",
+   "score": 95.0,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "bbh",
+   "model": "Claude Opus 5.5",
+   "org": "Anthropic",
+   "released": "2026-09-22",
+   "score": 95.5,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "bbh",
+   "model": "Claude Fable 5.2",
+   "org": "Anthropic",
+   "released": "2026-11-09",
+   "score": 96.0,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "bbh",
+   "model": "Gemini 4 Carbon",
+   "org": "Google",
+   "released": "2026-11-10",
+   "score": 95.5,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "bbh",
+   "model": "GPT-6.2 Astra",
+   "org": "OpenAI",
+   "released": "2026-11-17",
+   "score": 96.0,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "arc1",
+   "model": "GPT-4o",
+   "org": "OpenAI",
+   "released": "2024-05-13",
+   "score": 9.0,
+   "setting": "public eval",
+   "source": "https://arcprize.org/blog/openai-o1-results-arc-prize",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Claude 3.5 Sonnet",
+   "org": "Anthropic",
+   "released": "2024-06-20",
+   "score": 21.0,
+   "setting": "public eval",
+   "source": "https://arcprize.org/blog/openai-o1-results-arc-prize",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "o1-mini",
+   "org": "OpenAI",
+   "released": "2024-09-12",
+   "score": 12.8,
+   "setting": "public eval",
+   "source": "https://arcprize.org/blog/openai-o1-results-arc-prize",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "o1-preview",
+   "org": "OpenAI",
+   "released": "2024-09-12",
+   "score": 21.2,
+   "setting": "public eval",
+   "source": "https://arcprize.org/blog/openai-o1-results-arc-prize",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "o3 (preview)",
+   "org": "OpenAI",
+   "released": "2024-12-20",
+   "score": 82.8,
+   "setting": "public eval, high-efficiency config",
+   "source": "https://arcprize.org/blog/oai-o3-pub-breakthrough",
+   "verified": true,
+   "note": "Announced, not released, on this date. Trained on 75% of the public training set."
+  },
+  {
+   "benchmark": "arc1",
+   "model": "DeepSeek R1",
+   "org": "DeepSeek",
+   "released": "2025-01-22",
+   "score": 15.8,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "o3-mini (medium)",
+   "org": "OpenAI",
+   "released": "2025-01-31",
+   "score": 22.3,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Claude 3.7 Sonnet (16K)",
+   "org": "Anthropic",
+   "released": "2025-02-24",
+   "score": 28.6,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "GPT-4.5",
+   "org": "OpenAI",
+   "released": "2025-02-27",
+   "score": 10.3,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Llama 4 Maverick",
+   "org": "Meta",
+   "released": "2025-04-05",
+   "score": 4.3,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "o3 (high)",
+   "org": "OpenAI",
+   "released": "2025-04-16",
+   "score": 60.8,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Claude Opus 4 (16K)",
+   "org": "Anthropic",
+   "released": "2025-05-14",
+   "score": 35.7,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Gemini 2.5 Pro",
+   "org": "Google",
+   "released": "2025-06-17",
+   "score": 41.0,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Grok 4",
+   "org": "xAI",
+   "released": "2025-07-09",
+   "score": 66.7,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "GPT-5 (high)",
+   "org": "OpenAI",
+   "released": "2025-08-07",
+   "score": 65.7,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Claude Sonnet 4.5",
+   "org": "Anthropic",
+   "released": "2025-09-29",
+   "score": 63.7,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Gemini 3 Pro",
+   "org": "Google",
+   "released": "2025-11-18",
+   "score": 75.0,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Claude Opus 4.5",
+   "org": "Anthropic",
+   "released": "2025-11-24",
+   "score": 80.0,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "GPT-5.2 (xhigh)",
+   "org": "OpenAI",
+   "released": "2025-12-11",
+   "score": 86.2,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Kimi K2.5",
+   "org": "Moonshot AI",
+   "released": "2026-01-27",
+   "score": 65.3,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Claude Opus 4.6",
+   "org": "Anthropic",
+   "released": "2026-02-05",
+   "score": 94.0,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Gemini 3.1 Pro",
+   "org": "Google",
+   "released": "2026-02-19",
+   "score": 98.0,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "GPT-5.5 Pro",
+   "org": "OpenAI",
+   "released": "2026-04-23",
+   "score": 96.5,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Claude Fable 5",
+   "org": "Anthropic",
+   "released": "2026-06-09",
+   "score": 98.5,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Claude Opus 5",
+   "org": "Anthropic",
+   "released": "2026-07-24",
+   "score": 97.5,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "DeepSeek V4 Flash",
+   "org": "DeepSeek",
+   "released": "2026-07-31",
+   "score": 89.0,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "GPT-6 Astra",
+   "org": "OpenAI",
+   "released": "2026-09-02",
+   "score": 98.5,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Claude Opus 5.5",
+   "org": "Anthropic",
+   "released": "2026-09-22",
+   "score": 98.5,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Claude Sonnet 5.5",
+   "org": "Anthropic",
+   "released": "2026-09-28",
+   "score": 96.5,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Claude Haiku 5.5",
+   "org": "Anthropic",
+   "released": "2026-10-07",
+   "score": 89.0,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Gemini 4 Argon",
+   "org": "Google",
+   "released": "2026-10-13",
+   "score": 98.5,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Claude Fable 5.2",
+   "org": "Anthropic",
+   "released": "2026-11-09",
+   "score": 98.5,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Gemini 4 Carbon",
+   "org": "Google",
+   "released": "2026-11-10",
+   "score": 98.5,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "GPT-6.2 Astra",
+   "org": "OpenAI",
+   "released": "2026-11-17",
+   "score": 98.5,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Gemini 4 Neon",
+   "org": "Google",
+   "released": "2026-11-18",
+   "score": 98.5,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc1",
+   "model": "Inkling 2 Mini",
+   "org": "Thinking Machines",
+   "released": "2026-11-20",
+   "score": 84.5,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Claude 3 Opus",
+   "org": "Anthropic",
+   "released": "2024-03-04",
+   "score": 23.5,
+   "setting": "% correct",
+   "source": "https://arxiv.org/abs/2411.04368",
+   "verified": true
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "GPT-4o",
+   "org": "OpenAI",
+   "released": "2024-05-13",
+   "score": 38.2,
+   "setting": "% correct",
+   "source": "https://arxiv.org/abs/2411.04368",
+   "verified": true
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Claude 3.5 Sonnet",
+   "org": "Anthropic",
+   "released": "2024-06-20",
+   "score": 28.9,
+   "setting": "% correct",
+   "source": "https://arxiv.org/abs/2411.04368",
+   "verified": true
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "GPT-4o mini",
+   "org": "OpenAI",
+   "released": "2024-07-18",
+   "score": 8.6,
+   "setting": "% correct",
+   "source": "https://arxiv.org/abs/2411.04368",
+   "verified": false
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "o1-mini",
+   "org": "OpenAI",
+   "released": "2024-09-12",
+   "score": 8.1,
+   "setting": "% correct",
+   "source": "https://arxiv.org/abs/2411.04368",
+   "verified": false
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "o1-preview",
+   "org": "OpenAI",
+   "released": "2024-09-12",
+   "score": 42.7,
+   "setting": "% correct",
+   "source": "https://arxiv.org/abs/2411.04368",
+   "verified": true
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "GPT-4.5",
+   "org": "OpenAI",
+   "released": "2025-02-27",
+   "score": 62.5,
+   "setting": "% correct",
+   "source": "https://openai.com/index/introducing-gpt-4-5/",
+   "verified": false
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "o3",
+   "org": "OpenAI",
+   "released": "2025-04-16",
+   "score": 49.4,
+   "setting": "no browsing",
+   "source": "https://openai.com/index/o3-o4-mini-system-card/",
+   "verified": false
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "GPT-5",
+   "org": "OpenAI",
+   "released": "2025-08-07",
+   "score": 50.1,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Claude Sonnet 4.5",
+   "org": "Anthropic",
+   "released": "2025-09-29",
+   "score": 30.7,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Gemini 3 Pro",
+   "org": "Google",
+   "released": "2025-11-18",
+   "score": 70.5,
+   "setting": "Kaggle Benchmarks run, no browsing",
+   "source": "https://www.kaggle.com/benchmarks/openai/simpleqa",
+   "verified": true
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Claude Opus 4.5",
+   "org": "Anthropic",
+   "released": "2025-11-24",
+   "score": 45.7,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Claude Opus 4.6",
+   "org": "Anthropic",
+   "released": "2026-02-05",
+   "score": 47.0,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Gemini 3.1 Pro",
+   "org": "Google",
+   "released": "2026-02-19",
+   "score": 74.8,
+   "setting": "Kaggle Benchmarks run, no browsing",
+   "source": "https://www.kaggle.com/benchmarks/openai/simpleqa",
+   "verified": true
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "GPT-5.5",
+   "org": "OpenAI",
+   "released": "2026-04-23",
+   "score": 63.0,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Gemini 3.5 Flash",
+   "org": "Google",
+   "released": "2026-05-19",
+   "score": 66.9,
+   "setting": "Kaggle Benchmarks run, no browsing",
+   "source": "https://www.kaggle.com/benchmarks/openai/simpleqa",
+   "verified": true
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Claude Fable 5",
+   "org": "Anthropic",
+   "released": "2026-06-09",
+   "score": 70.7,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "GPT-5.6 Sol",
+   "org": "OpenAI",
+   "released": "2026-07-09",
+   "score": 67.7,
+   "setting": "Kaggle Benchmarks run, no browsing",
+   "source": "https://www.kaggle.com/benchmarks/openai/simpleqa",
+   "verified": true
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Claude Opus 5",
+   "org": "Anthropic",
+   "released": "2026-07-24",
+   "score": 62.2,
+   "setting": "Kaggle Benchmarks run, no browsing",
+   "source": "https://www.kaggle.com/benchmarks/openai/simpleqa",
+   "verified": true
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Claude Fable 5.1",
+   "org": "Anthropic",
+   "released": "2026-09-01",
+   "score": 70.8,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Gemini 3.8 Flash",
+   "org": "Google",
+   "released": "2026-09-02",
+   "score": 69.4,
+   "setting": "Kaggle Benchmarks run, no browsing",
+   "source": "https://www.kaggle.com/benchmarks/openai/simpleqa",
+   "verified": true
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "GPT-6 Astra",
+   "org": "OpenAI",
+   "released": "2026-09-04",
+   "score": 73.1,
+   "setting": "Kaggle Benchmarks run, no browsing",
+   "source": "https://www.kaggle.com/benchmarks/openai/simpleqa",
+   "verified": true
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Grok 4.7",
+   "org": "xAI",
+   "released": "2026-09-21",
+   "score": 56.0,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Claude Opus 5.5",
+   "org": "Anthropic",
+   "released": "2026-09-22",
+   "score": 72.2,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "GPT-6 Sol",
+   "org": "OpenAI",
+   "released": "2026-09-22",
+   "score": 63.2,
+   "setting": "Kaggle Benchmarks run, no browsing",
+   "source": "https://www.kaggle.com/benchmarks/openai/simpleqa",
+   "verified": true
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Claude Sonnet 5.5",
+   "org": "Anthropic",
+   "released": "2026-09-28",
+   "score": 46.5,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "GPT-6.1 Sol",
+   "org": "OpenAI",
+   "released": "2026-09-29",
+   "score": 71.1,
+   "setting": "Kaggle Benchmarks run, no browsing",
+   "source": "https://www.kaggle.com/benchmarks/openai/simpleqa",
+   "verified": true
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Claude Haiku 5.5",
+   "org": "Anthropic",
+   "released": "2026-10-07",
+   "score": 23.8,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Gemini 4 Argon",
+   "org": "Google",
+   "released": "2026-10-13",
+   "score": 71.2,
+   "setting": "Kaggle Benchmarks run, no browsing",
+   "source": "https://www.kaggle.com/benchmarks/openai/simpleqa",
+   "verified": true
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Kimi K3.1 Pro",
+   "org": "Moonshot",
+   "released": "2026-10-23",
+   "score": 62.2,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Mistral Large 4",
+   "org": "Mistral AI",
+   "released": "2026-10-29",
+   "score": 22.4,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Claude Fable 5.2",
+   "org": "Anthropic",
+   "released": "2026-11-09",
+   "score": 94.0,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Gemini 4 Carbon",
+   "org": "Google",
+   "released": "2026-11-10",
+   "score": 77.7,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Gemini 4 Hydrogen",
+   "org": "Google",
+   "released": "2026-11-12",
+   "score": 70.9,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Qwen4-Max",
+   "org": "Alibaba",
+   "released": "2026-11-16",
+   "score": 54.1,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "GPT-6.2 Astra",
+   "org": "OpenAI",
+   "released": "2026-11-17",
+   "score": 78.5,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "GPT-6.2 Sol",
+   "org": "OpenAI",
+   "released": "2026-11-17",
+   "score": 70.8,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Gemini 4 Neon",
+   "org": "Google",
+   "released": "2026-11-18",
+   "score": 75.2,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "simpleqa",
+   "model": "Inkling 2 Mini",
+   "org": "Thinking Machines",
+   "released": "2026-11-20",
+   "score": 9.0,
+   "setting": "SimpleQA Verified (Epoch AI run)",
+   "source": "https://epoch.ai/benchmarks/simple-qa-verified",
+   "verified": true,
+   "note": "SimpleQA Verified: Google's cleaned 1,000-question subset of SimpleQA. Close to, but not identical with, the original set."
+  },
+  {
+   "benchmark": "humaneval",
+   "model": "Codex 12B",
+   "org": "OpenAI",
+   "released": "2021-07-07",
+   "score": 28.8,
+   "setting": "pass@1",
+   "source": "https://arxiv.org/abs/2107.03374",
+   "verified": true
+  },
+  {
+   "benchmark": "humaneval",
+   "model": "GPT-3.5",
+   "org": "OpenAI",
+   "released": "2022-11-30",
+   "score": 48.1,
+   "setting": "pass@1, 0-shot",
+   "source": "https://arxiv.org/abs/2303.08774",
+   "verified": false
+  },
+  {
+   "benchmark": "humaneval",
+   "model": "GPT-4",
+   "org": "OpenAI",
+   "released": "2023-03-14",
+   "score": 67.0,
+   "setting": "pass@1, 0-shot",
+   "source": "https://arxiv.org/abs/2303.08774",
+   "verified": true
+  },
+  {
+   "benchmark": "humaneval",
+   "model": "Claude 2",
+   "org": "Anthropic",
+   "released": "2023-07-11",
+   "score": 71.2,
+   "setting": "pass@1, 0-shot",
+   "source": "https://www.anthropic.com/news/claude-2",
+   "verified": true
+  },
+  {
+   "benchmark": "humaneval",
+   "model": "Claude 3 Opus",
+   "org": "Anthropic",
+   "released": "2024-03-04",
+   "score": 84.9,
+   "setting": "pass@1, 0-shot",
+   "source": "https://www.anthropic.com/news/claude-3-family",
+   "verified": true
+  },
+  {
+   "benchmark": "humaneval",
+   "model": "GPT-4o",
+   "org": "OpenAI",
+   "released": "2024-05-13",
+   "score": 90.2,
+   "setting": "pass@1, 0-shot",
+   "source": "https://openai.com/index/hello-gpt-4o/",
+   "verified": true
+  },
+  {
+   "benchmark": "humaneval",
+   "model": "Claude 3.5 Sonnet",
+   "org": "Anthropic",
+   "released": "2024-06-20",
+   "score": 92.0,
+   "setting": "pass@1, 0-shot",
+   "source": "https://www.anthropic.com/news/claude-3-5-sonnet",
+   "verified": true
+  },
+  {
+   "benchmark": "humaneval",
+   "model": "Llama 3.1 405B",
+   "org": "Meta",
+   "released": "2024-07-23",
+   "score": 89.0,
+   "setting": "pass@1, 0-shot",
+   "source": "https://ai.meta.com/blog/meta-llama-3-1/",
+   "verified": false
+  },
+  {
+   "benchmark": "humaneval",
+   "model": "Claude 3.5 Sonnet (Oct)",
+   "org": "Anthropic",
+   "released": "2024-10-22",
+   "score": 93.7,
+   "setting": "0-shot",
+   "source": "https://www.anthropic.com/news/3-5-models-and-computer-use",
+   "verified": false
+  },
+  {
+   "benchmark": "humaneval",
+   "model": "Qwen2.5-Coder 32B",
+   "org": "Alibaba",
+   "released": "2024-11-12",
+   "score": 92.7,
+   "setting": "0-shot",
+   "source": "https://arxiv.org/abs/2409.12186",
+   "verified": false
+  },
+  {
+   "benchmark": "humaneval",
+   "model": "Gemma 3 27B",
+   "org": "Google",
+   "released": "2025-03-12",
+   "score": 87.8,
+   "setting": "0-shot",
+   "source": "https://arxiv.org/abs/2503.19786",
+   "verified": false
+  },
+  {
+   "benchmark": "humaneval",
+   "model": "GPT-5",
+   "org": "OpenAI",
+   "released": "2025-08-07",
+   "score": 96.0,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "humaneval",
+   "model": "Claude Opus 5",
+   "org": "Anthropic",
+   "released": "2026-07-24",
+   "score": 97.0,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "humaneval",
+   "model": "GPT-6 Astra",
+   "org": "OpenAI",
+   "released": "2026-09-02",
+   "score": 97.5,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "humaneval",
+   "model": "Claude Opus 5.5",
+   "org": "Anthropic",
+   "released": "2026-09-22",
+   "score": 97.5,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "humaneval",
+   "model": "Claude Fable 5.2",
+   "org": "Anthropic",
+   "released": "2026-11-09",
+   "score": 98.0,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "humaneval",
+   "model": "Gemini 4 Carbon",
+   "org": "Google",
+   "released": "2026-11-10",
+   "score": 97.5,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "humaneval",
+   "model": "GPT-6.2 Astra",
+   "org": "OpenAI",
+   "released": "2026-11-17",
+   "score": 98.0,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "ifeval",
+   "model": "GPT-4",
+   "org": "OpenAI",
+   "released": "2023-03-14",
+   "score": 76.89,
+   "setting": "prompt-level strict",
+   "source": "https://arxiv.org/abs/2311.07911",
+   "verified": true
+  },
+  {
+   "benchmark": "ifeval",
+   "model": "PaLM 2 S",
+   "org": "Google",
+   "released": "2023-05-10",
+   "score": 43.07,
+   "setting": "prompt-level strict",
+   "source": "https://arxiv.org/abs/2311.07911",
+   "verified": true
+  },
+  {
+   "benchmark": "ifeval",
+   "model": "GPT-4o",
+   "org": "OpenAI",
+   "released": "2024-05-13",
+   "score": 85.6,
+   "setting": "vendor-reported (metric may differ)",
+   "source": "https://ai.meta.com/blog/meta-llama-3-1/",
+   "verified": false
+  },
+  {
+   "benchmark": "ifeval",
+   "model": "Claude 3.5 Sonnet",
+   "org": "Anthropic",
+   "released": "2024-06-20",
+   "score": 88.0,
+   "setting": "vendor-reported (metric may differ)",
+   "source": "https://ai.meta.com/blog/meta-llama-3-1/",
+   "verified": false
+  },
+  {
+   "benchmark": "ifeval",
+   "model": "Llama 3.1 405B",
+   "org": "Meta",
+   "released": "2024-07-23",
+   "score": 88.6,
+   "setting": "avg of prompt/instruction strict+loose",
+   "source": "https://ai.meta.com/blog/meta-llama-3-1/",
+   "verified": false
+  },
+  {
+   "benchmark": "ifeval",
+   "model": "Qwen2.5 72B",
+   "org": "Alibaba",
+   "released": "2024-09-19",
+   "score": 84.1,
+   "setting": "prompt strict",
+   "source": "https://arxiv.org/abs/2412.19437",
+   "verified": false,
+   "note": "As reported in the DeepSeek-V3 paper"
+  },
+  {
+   "benchmark": "ifeval",
+   "model": "Claude 3.5 Sonnet (Oct)",
+   "org": "Anthropic",
+   "released": "2024-10-22",
+   "score": 86.5,
+   "setting": "prompt strict",
+   "source": "https://arxiv.org/abs/2412.19437",
+   "verified": false,
+   "note": "As reported in the DeepSeek-V3 paper"
+  },
+  {
+   "benchmark": "ifeval",
+   "model": "o1",
+   "org": "OpenAI",
+   "released": "2024-12-05",
+   "score": 92.2,
+   "setting": "vendor-reported",
+   "source": "https://openai.com/index/gpt-4-1/",
+   "verified": false
+  },
+  {
+   "benchmark": "ifeval",
+   "model": "DeepSeek-V3",
+   "org": "DeepSeek",
+   "released": "2024-12-26",
+   "score": 86.1,
+   "setting": "prompt strict",
+   "source": "https://arxiv.org/abs/2412.19437",
+   "verified": false
+  },
+  {
+   "benchmark": "ifeval",
+   "model": "o3-mini (high)",
+   "org": "OpenAI",
+   "released": "2025-01-31",
+   "score": 93.9,
+   "setting": "vendor-reported",
+   "source": "https://openai.com/index/gpt-4-1/",
+   "verified": false
+  },
+  {
+   "benchmark": "ifeval",
+   "model": "Gemma 3 27B",
+   "org": "Google",
+   "released": "2025-03-12",
+   "score": 90.4,
+   "setting": "vendor-reported",
+   "source": "https://arxiv.org/abs/2503.19786",
+   "verified": false
+  },
+  {
+   "benchmark": "ifeval",
+   "model": "GPT-4.1",
+   "org": "OpenAI",
+   "released": "2025-04-14",
+   "score": 87.4,
+   "setting": "vendor-reported",
+   "source": "https://openai.com/index/gpt-4-1/",
+   "verified": false
+  },
+  {
+   "benchmark": "ifeval",
+   "model": "GPT-5",
+   "org": "OpenAI",
+   "released": "2025-08-07",
+   "score": 93.5,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "ifeval",
+   "model": "Claude Opus 5",
+   "org": "Anthropic",
+   "released": "2026-07-24",
+   "score": 95.0,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "ifeval",
+   "model": "GPT-6 Astra",
+   "org": "OpenAI",
+   "released": "2026-09-02",
+   "score": 95.5,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "ifeval",
+   "model": "Claude Opus 5.5",
+   "org": "Anthropic",
+   "released": "2026-09-22",
+   "score": 95.5,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "ifeval",
+   "model": "Claude Fable 5.2",
+   "org": "Anthropic",
+   "released": "2026-11-09",
+   "score": 96.0,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "ifeval",
+   "model": "Gemini 4 Carbon",
+   "org": "Google",
+   "released": "2026-11-10",
+   "score": 95.0,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "ifeval",
+   "model": "GPT-6.2 Astra",
+   "org": "OpenAI",
+   "released": "2026-11-17",
+   "score": 96.0,
+   "setting": "estimate",
+   "source": "data/scores.json",
+   "verified": false,
+   "estimate": true,
+   "note": "Saturated benchmark: labs stopped reporting it. Our guess, near the ceiling set by label noise."
+  },
+  {
+   "benchmark": "arc2",
+   "model": "o1-pro (low)",
+   "org": "OpenAI",
+   "released": "2024-12-05",
+   "score": 0.9,
+   "setting": "semi-private eval",
+   "source": "https://arxiv.org/abs/2505.11831",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "o3-mini (high)",
+   "org": "OpenAI",
+   "released": "2025-01-31",
+   "score": 3.0,
+   "setting": "semi-private eval",
+   "source": "https://arxiv.org/abs/2505.11831",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "Claude 3.7 Sonnet (8K)",
+   "org": "Anthropic",
+   "released": "2025-02-24",
+   "score": 0.9,
+   "setting": "semi-private eval",
+   "source": "https://arxiv.org/abs/2505.11831",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "GPT-4.5",
+   "org": "OpenAI",
+   "released": "2025-02-27",
+   "score": 0.8,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "Llama 4 Maverick",
+   "org": "Meta",
+   "released": "2025-04-05",
+   "score": 0.0,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "o3 (medium)",
+   "org": "OpenAI",
+   "released": "2025-04-16",
+   "score": 3.0,
+   "setting": "semi-private eval",
+   "source": "https://arxiv.org/abs/2505.11831",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "o4-mini (medium)",
+   "org": "OpenAI",
+   "released": "2025-04-16",
+   "score": 2.4,
+   "setting": "semi-private eval",
+   "source": "https://arxiv.org/abs/2505.11831",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "Claude Opus 4 (16K)",
+   "org": "Anthropic",
+   "released": "2025-05-14",
+   "score": 8.6,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "Grok 4",
+   "org": "xAI",
+   "released": "2025-07-09",
+   "score": 16.0,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "GPT-5 (high)",
+   "org": "OpenAI",
+   "released": "2025-08-07",
+   "score": 9.9,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "GPT-5 Pro",
+   "org": "OpenAI",
+   "released": "2025-10-06",
+   "score": 18.3,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "Gemini 3 Pro",
+   "org": "Google",
+   "released": "2025-11-18",
+   "score": 31.1,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "Claude Opus 4.5",
+   "org": "Anthropic",
+   "released": "2025-11-24",
+   "score": 37.6,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "GPT-5.2 (xhigh)",
+   "org": "OpenAI",
+   "released": "2025-12-11",
+   "score": 52.9,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "GPT-5.2 Pro",
+   "org": "OpenAI",
+   "released": "2025-12-11",
+   "score": 54.2,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "Claude Opus 4.6",
+   "org": "Anthropic",
+   "released": "2026-02-05",
+   "score": 69.2,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "Gemini 3 Deep Think",
+   "org": "Google",
+   "released": "2026-02-12",
+   "score": 84.6,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "Gemini 3.1 Pro",
+   "org": "Google",
+   "released": "2026-02-19",
+   "score": 77.1,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "GPT-5.5",
+   "org": "OpenAI",
+   "released": "2026-04-22",
+   "score": 85.0,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "Claude Fable 5",
+   "org": "Anthropic",
+   "released": "2026-06-09",
+   "score": 89.2,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "GPT-5.6 Sol",
+   "org": "OpenAI",
+   "released": "2026-07-09",
+   "score": 92.5,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "Claude Opus 5",
+   "org": "Anthropic",
+   "released": "2026-07-24",
+   "score": 90.4,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "Claude Fable 5.1",
+   "org": "Anthropic",
+   "released": "2026-09-01",
+   "score": 90.0,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "GPT-6 Astra",
+   "org": "OpenAI",
+   "released": "2026-09-02",
+   "score": 95.0,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "Claude Opus 5.5",
+   "org": "Anthropic",
+   "released": "2026-09-22",
+   "score": 93.3,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "Claude Sonnet 5.5",
+   "org": "Anthropic",
+   "released": "2026-09-28",
+   "score": 83.9,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "Claude Haiku 5.5",
+   "org": "Anthropic",
+   "released": "2026-10-07",
+   "score": 61.3,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "Gemini 4 Argon",
+   "org": "Google",
+   "released": "2026-10-13",
+   "score": 91.3,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "DeepSeek V4.1 Flash",
+   "org": "DeepSeek",
+   "released": "2026-10-17",
+   "score": 78.1,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "Claude Fable 5.2",
+   "org": "Anthropic",
+   "released": "2026-11-09",
+   "score": 93.8,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "Gemini 4 Carbon",
+   "org": "Google",
+   "released": "2026-11-10",
+   "score": 94.2,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "GPT-6.2 Astra",
+   "org": "OpenAI",
+   "released": "2026-11-17",
+   "score": 95.8,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "GPT-6.2 Sol",
+   "org": "OpenAI",
+   "released": "2026-11-17",
+   "score": 85.8,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "Gemini 4 Neon",
+   "org": "Google",
+   "released": "2026-11-18",
+   "score": 93.8,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  },
+  {
+   "benchmark": "arc2",
+   "model": "Inkling 2 Mini",
+   "org": "Thinking Machines",
+   "released": "2026-11-20",
+   "score": 49.3,
+   "setting": "ARC Prize semi-private eval",
+   "source": "https://arcprize.org/leaderboard",
+   "verified": true
+  }
+ ]
+}

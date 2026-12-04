@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meatbench · When did AI pass you?</title>
+  <meta name="description" content="When did AI pass you? Take real AI benchmark items and see where you land on the timeline of model releases.">
+  <meta name="theme-color" content="#15100d">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Meatbench">
+  <meta property="og:title" content="Meatbench: when did AI pass you?">
+  <meta property="og:description" content="Evals for biological language models. Real benchmark items, same grading, no tools. Find out which month you became obsolete.">
+  <meta property="og:url" content="https://meatbench.github.io/">
+  <meta property="og:image" content="https://meatbench.github.io/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preload" href="vendor/fonts/BricolageGrotesque.ttf" as="font" type="font/ttf" crossorigin>
+  <script>try{var t=JSON.parse(localStorage.getItem("meatbench:theme"));if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a href="./" id="home" class="brand"><img class="brand-mark" src="logo.svg" alt="" width="36" height="36">Meatbench</a>
+    <span class="tag">evals for meat-based models</span>
+    <span class="topbar-actions">
+      <button id="theme" class="icon-btn" type="button" aria-label="Theme">◐</button>
+      <button id="sound" class="icon-btn" type="button" aria-label="Sound effects" aria-pressed="true">🔊</button>
+    </span>
+  </header>
+  <main id="app" class="wrap">
+    <p class="loading">Loading…</p>
+  </main>
+  <footer class="wrap footer">
+    <p class="credit">Made by <a href="https://x.com/Aduneer" rel="noopener">@Aduneer</a> · <a href="https://github.com/meatbench" rel="noopener">source on GitHub</a></p>
+    <p>Items: <a href="https://github.com/openai/grade-school-math" rel="noopener">GSM8K</a>,
+      <a href="https://github.com/openai/human-eval" rel="noopener">HumanEval</a>,
+      <a href="https://github.com/openai/simple-evals" rel="noopener">SimpleQA</a> (MIT, © OpenAI) ·
+      <a href="https://github.com/suzgunmirac/BIG-Bench-Hard" rel="noopener">BIG-Bench Hard</a> (MIT) from
+      <a href="https://github.com/google/BIG-bench" rel="noopener">BIG-bench</a> (Apache-2.0) ·
+      <a href="https://github.com/google-research/google-research/tree/master/instruction_following_eval" rel="noopener">IFEval</a> (Apache-2.0) ·
+      <a href="https://github.com/fchollet/ARC-AGI" rel="noopener">ARC-AGI-1</a>,
+      <a href="https://github.com/arcprize/ARC-AGI-2" rel="noopener">ARC-AGI-2</a> (Apache-2.0).
+      Python by <a href="https://pyodide.org" rel="noopener">Pyodide</a> (MPL-2.0); fonts Bricolage Grotesque &amp; IBM Plex Mono (OFL). All self-hosted.
+      <a href="data/NOTICE.md">Data notice</a>. No cookies, no tracking, and your answers aren't training data. Probably the last place on the internet where that's true.</p>
+  </footer>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

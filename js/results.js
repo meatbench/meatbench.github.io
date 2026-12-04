@@ -1,0 +1,654 @@
+import { h, clear, fmtDuration, logoMark, loadLogo } from "./ui.js";
+import { placement, passedText, passedRangeText, fmtMonth, parseDate } from "./core/stats.js";
+import { dailyNumber, hashString } from "./core/rng.js";
+import { sfx, confetti, shake } from "./fx.js";
+
+export const BENCH_ORDER = ["gsm8k", "bbh", "simpleqa", "humaneval", "ifeval", "arc1", "arc2"];
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const pct = (x) => `${Math.round(x)}%`;
+const emoji = (v) => (v >= 1 ? "🟩" : v <= 0 ? "🟥" : "🟨");
+const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const MODE_NAMES = { quick: "QUICK", full: "FULL", daily: "DAILY", vs: "VERSUS" };
+
+/* ---------- share link encoding ---------- */
+
+export function encodeRun(run) {
+  const json = JSON.stringify(run);
+  const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(json)));
+  return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+export function decodeRun(str) {
+  try {
+    const b64 = str.replace(/-/g, "+").replace(/_/g, "/");
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const run = JSON.parse(new TextDecoder().decode(bytes));
+    if (!run || typeof run.r !== "object") return null;
+    if (run.vs !== undefined && (typeof run.vs !== "string" || run.vs.length > 80)) delete run.vs;
+    for (const k of Object.keys(run.r)) {
+      if (!BENCH_ORDER.includes(k) || !Array.isArray(run.r[k])) return null;
+      run.r[k] = run.r[k].map((v) => Math.max(0, Math.min(1, Number(v) || 0)));
+    }
+    return run;
+  } catch {
+    return null;
+  }
+}
+
+/* ---------- grade (cosmetic) ---------- */
+
+/** Meat grade from how many categories AI hasn't passed yet. Purely for fun. */
+export function grade(rows) {
+  const held = rows.filter((r) => !r.pl.passed).length;
+  const avg = rows.reduce((s, r) => s + r.pl.ci.p, 0) / Math.max(1, rows.length);
+  if (held === rows.length) return { name: "A5 WAGYU", sub: "Not yet automated", cls: "a5" };
+  if (held >= rows.length / 2) return { name: "PRIME", sub: "Partially deprecated", cls: "prime" };
+  if (held > 0) return { name: "CHOICE", sub: "Legacy system, still in prod", cls: "choice" };
+  if (avg >= 50) return { name: "SELECT", sub: "Fully automated, respectably", cls: "select" };
+  return { name: "GROUND CHUCK", sub: "Please return to the training data", cls: "ground" };
+}
+
+/** "AI has passed you in 3 of 4 categories" plus the holdouts. */
+export function headline(rows) {
+  const passed = rows.filter((r) => r.pl.passed);
+  const holdouts = rows.filter((r) => !r.pl.passed).map((r) => r.meta.category);
+  if (!passed.length) return { title: "Undefeated. For now.", sub: "No model on our list beats you anywhere. Check back next quarter." };
+  if (!holdouts.length) return { title: `AI has passed you in all ${rows.length} categories.`, sub: "Every single one. Have you considered becoming a prompt?" };
+  return { title: `AI has passed you in ${passed.length} of ${rows.length} categories.`, sub: `Still holding out: ${holdouts.join(", ")}. Cute.` };
+}
+
+/* ---------- "you're about as good as X" ---------- */
+
+const baseName = (m) => m.replace(/\s*\((?:[^)]*)\)\s*$/, "").trim();
+
+/** Closest model to your score on one benchmark. Ties go to the older model (it's funnier). */
+export function closestModel(pl) {
+  const p = pl.ci.p;
+  const entries = pl.entries;
+  if (!entries.length) return null;
+  const top = entries.reduce((a, b) => (b.score > a.score ? b : a));
+  if (p > top.score) return { entry: top, above: true };
+  const best = [...entries].sort((a, b) =>
+    Math.abs(a.score - p) - Math.abs(b.score - p) || (a.estimate ? 1 : 0) - (b.estimate ? 1 : 0) || a.released.localeCompare(b.released))[0];
+  return { entry: best, above: false, bottom: best.score === Math.min(...entries.map((e) => e.score)) && p < best.score };
+}
+
+/** Best score any model had on `bench` by `date` (0 if the benchmark had no scores yet). */
+function frontierAt(scoresData, bench, date) {
+  let best = 0;
+  for (const e of scoresData.scores) if (e.benchmark === bench && e.released <= date && e.score > best) best = e.score;
+  return best;
+}
+
+let currentScores = null; // set by renderResults so the share helpers can use it
+
+/**
+ * "Overall you're about as good as X": the model most likely to have produced your exact
+ * right/wrong pattern. Each category is a binomial likelihood (a model with accuracy q getting
+ * k of your n questions right), so categories count by how many questions you answered.
+ * Where a model has no published score, it gets the best score any model had by its release date
+ * (an optimistic guess), so a model can't win just by having no data on the hard parts.
+ * `ties` are models the run can't rule out (likelihood within ~7x of the best).
+ */
+export function overallMatch(rows, scoresData = currentScores) {
+  if (!scoresData || !rows.length) return null;
+  const best = new Map(); // model -> bench -> best entry
+  for (const e of scoresData.scores) {
+    const name = baseName(e.model);
+    if (!best.has(name)) best.set(name, new Map());
+    const m = best.get(name);
+    if (!m.has(e.benchmark) || e.score > m.get(e.benchmark).score) m.set(e.benchmark, e);
+  }
+  const cands = [];
+  for (const [name, byBench] of best) {
+    const own = [...byBench.values()];
+    const released = own.map((e) => e.released).sort()[0];
+    let ll = 0, cats = 0;
+    for (const { bench, values } of rows) {
+      const e = byBench.get(bench);
+      // No published score: assume the best any model had by this model's release (optimistic).
+      const score = e ? e.score : frontierAt(scoresData, bench, released);
+      if (e) cats++;
+      const n = values.length, k = values.reduce((s, v) => s + v, 0);
+      const q = Math.min(0.995, Math.max(0.005, score / 100));
+      ll += k * Math.log(q) + (n - k) * Math.log(1 - q);
+    }
+    // "Frontier" = within 80% of the best score on each of its benchmarks when it came out.
+    const frontier = own.every((e) => e.score >= 0.8 * frontierAt(scoresData, e.benchmark, e.released));
+    cands.push({ name, ll, cats, released, org: own[0].org, frontier });
+  }
+  const need = Math.min(rows.length, 2);
+  const pool = cands.filter((c) => c.cats >= need);
+  if (!pool.length) return null;
+  pool.sort((x, y) => y.ll - x.ll || y.cats - x.cats || y.released.localeCompare(x.released));
+  const top = pool[0];
+  const ties = pool.slice(1).filter((m) => top.ll - m.ll < 2).map((m) => m.name);
+  return { name: top.name, org: top.org, released: top.released, ties, tier: tierOf(cands.filter((c) => c.frontier && c.cats >= 1)) };
+}
+
+/* ---------- head-to-head ---------- */
+
+/** Each model's best score per benchmark: Map(name -> {name, org, released, scores: {bench: entry}}). */
+export function opponents(scoresData) {
+  const out = new Map();
+  for (const e of scoresData.scores) {
+    if (!BENCH_ORDER.includes(e.benchmark)) continue;
+    const name = baseName(e.model);
+    if (!out.has(name)) out.set(name, { name, org: e.org, released: e.released, scores: {} });
+    const m = out.get(name);
+    if (!m.scores[e.benchmark] || e.score > m.scores[e.benchmark].score) m.scores[e.benchmark] = e;
+    if (e.released < m.released) m.released = e.released;
+  }
+  return out;
+}
+
+/**
+ * Category-by-category result against one model. A category is a win or loss on the plain
+ * numbers; `close` marks ones where the model's score sits inside your 95% interval, i.e. a
+ * rematch could easily flip it.
+ */
+function versus(rows, opp) {
+  const cats = rows.filter((r) => opp.scores[r.bench]).map((r) => {
+    const them = opp.scores[r.bench];
+    const you = r.pl.ci.p;
+    const result = you > them.score ? "win" : you < them.score ? "loss" : "draw";
+    const close = them.score >= r.pl.ci.lo && them.score <= r.pl.ci.hi;
+    return { ...r, them, you, result, close };
+  });
+  const w = cats.filter((c) => c.result === "win").length, l = cats.filter((c) => c.result === "loss").length;
+  return { opp, cats, w, l, d: cats.length - w - l };
+}
+
+/** The head-to-head for a run, if it was one. */
+function versusFor(rows, run) {
+  const opp = typeof run.vs === "string" && currentScores ? opponents(currentScores).get(run.vs) : null;
+  return opp ? versus(rows, opp) : null;
+}
+
+function versusVerdict(v) {
+  const noisy = v.cats.filter((c) => c.close).length > v.cats.length / 2;
+  return verdictLine(v) + (noisy ? " Most rounds were too close to call, so a rematch could flip it." : "");
+}
+
+function verdictLine(v) {
+  if (v.w > v.l) return v.l === 0 ? `Flawless. ${v.opp.name} has been returned to the training data.` : `You beat ${v.opp.name}. Screenshot it before the next release.`;
+  if (v.w < v.l) return v.w === 0 ? `${v.opp.name} didn't even need to think about it.` : `${v.opp.name} wins. You took some rounds, though.`;
+  return "A draw. Neither of you is getting deprecated today.";
+}
+
+function versusPanel(v) {
+  return h("section", { class: "versus" },
+    h("p", { class: "kicker" }, "Head-to-head"),
+    h("div", { class: "vs-score" },
+      h("div", { class: "vs-side" }, h("span", { class: "vs-name" }, "You"), h("strong", { class: "mono" }, String(v.w))),
+      h("span", { class: "vs-dash" }, "–"),
+      h("div", { class: "vs-side them" }, h("strong", { class: "mono" }, String(v.l)), h("span", { class: "vs-name" }, v.opp.name))),
+    v.d ? h("p", { class: "muted small center" }, `${v.d} ${v.d === 1 ? "draw" : "draws"}`) : null,
+    h("p", { class: "vs-verdict" }, versusVerdict(v)),
+    h("table", { class: "match-table vs-table" },
+      h("tbody", {}, v.cats.map((c) => h("tr", { class: c.result },
+        h("th", {}, c.meta.category),
+        h("td", { class: "mono" }, pct(c.you)),
+        h("td", { class: "vs-mark" }, c.result === "win" ? "beats" : c.result === "loss" ? "loses to" : "ties"),
+        h("td", { class: "mono" }, `${c.them.score}%`, c.them.estimate ? h("span", { class: "est" }, " est.") : null),
+        h("td", { class: "muted small" }, c.close ? "too close to call" : c.result === "win" ? h("span", { class: "win" }, "clear win") : "clear loss"))))),
+  );
+}
+
+/** Model eras, oldest first. `until` is the last release date (inclusive) in the tier. */
+export const TIERS = [
+  { id: "pre", name: "pre-ChatGPT model", short: "pre-GPT", a: "a", until: "2022-11-29", quip: "Autocomplete with ambitions. You'd fit right in." },
+  { id: "chat", name: "2023 chatbot", short: "2023", a: "a", until: "2023-12-31", quip: "As a large language model, you have some limitations." },
+  { id: "y2024", name: "2024 model", short: "2024", a: "a", until: "2024-09-11", quip: "Solid. Hallucinates with confidence. Very 2024." },
+  { id: "reason", name: "early reasoning model", short: "o1 era", a: "an", until: "2025-06-30", quip: "You think before you answer. Sometimes for too long." },
+  { id: "f2025", name: "late-2025 frontier model", short: "late '25", a: "a", until: "2025-12-31", quip: "You'd have topped a leaderboard. For a week." },
+  { id: "f2026a", name: "early-2026 frontier model", short: "early '26", a: "an", until: "2026-06-30", quip: "Genuinely good. Already deprecated, but good." },
+  { id: "f2026b", name: "late-2026 frontier model", short: "late '26", a: "a", until: "9999-12-31", quip: "Current frontier. Somebody check if you're an API." },
+];
+/** "You're a late-2026 frontier model" / "You're probably an early reasoning model". */
+export const tierPhrase = (t) => `${t.conf < 0.5 ? "probably " : ""}${t.a} ${t.name}`;
+const tierIndex = (released) => TIERS.findIndex((t) => released <= t.until);
+
+/**
+ * Which era fits your run best. Each tier counts its models' average likelihood (so tiers with
+ * many releases don't win by headcount), normalized into a share of confidence. If no tier is
+ * clearly ahead, `span` gives the range of tiers that together hold most of it.
+ */
+function tierOf(pool) {
+  const maxLl = Math.max(...pool.map((m) => m.ll));
+  const sums = TIERS.map(() => ({ w: 0, n: 0 }));
+  // Eras are judged by their frontier models only: a 2026 mini model isn't "a 2026 frontier model".
+  for (const m of pool) { const t = sums[tierIndex(m.released)]; t.w += Math.exp(m.ll - maxLl); t.n++; }
+  const mass = sums.map((t) => (t.n ? t.w / t.n : 0));
+  const total = mass.reduce((a, b) => a + b, 0) || 1;
+  const share = mass.map((m) => m / total);
+  const best = share.indexOf(Math.max(...share));
+  // Grow a contiguous range around the best tier until it holds 80%.
+  let lo = best, hi = best, held = share[best];
+  while (held < 0.8 && (lo > 0 || hi < TIERS.length - 1)) {
+    const left = lo > 0 ? share[lo - 1] : -1, right = hi < TIERS.length - 1 ? share[hi + 1] : -1;
+    if (right >= left) held += share[++hi]; else held += share[--lo];
+  }
+  return { ...TIERS[best], index: best, conf: share[best], lo, hi, share };
+}
+
+
+/** "Can't rule out A, B, C and 13 more." where "13 more" expands in place. */
+function tiesLine(ties) {
+  const or = (names) => names.join(", ").replace(/, ([^,]*)$/, " or $1");
+  if (ties.length <= 3) return h("span", { class: "ties" }, `Can't rule out ${or(ties)}.`);
+  const rest = h("span", {}, `${ties.slice(0, 3).join(", ")} and `,
+    h("button", { class: "linklike", type: "button", "aria-label": `Show all ${ties.length} models`,
+      onclick: () => rest.replaceChildren(or(ties)) }, `${ties.length - 3} more`));
+  return h("span", { class: "ties" }, "Can't rule out ", rest, ".");
+}
+
+/** One row of segments, one per tier, shaded by how well each era fits your run. */
+function tierBar(t) {
+  return h("div", { class: "tier-bar", role: "img", "aria-label": `Fit by era: ${TIERS.map((x, i) => `${x.name} ${Math.round(t.share[i] * 100)}%`).join(", ")}` },
+    TIERS.map((x, i) => h("div", { class: `tier-seg${i === t.index ? " best" : ""}`, style: `--w:${Math.max(0.04, t.share[i] / Math.max(...t.share))}` },
+      h("span", { class: "tier-fill" }),
+      h("span", { class: "tier-label" }, x.short),
+      h("span", { class: "tier-pct mono" }, `${Math.round(t.share[i] * 100)}%`))));
+}
+
+const matchLabel = (m) => !m ? "—" : m.above ? `beats every model` : m.entry.model;
+
+/* ---------- timeline chart ---------- */
+
+function timelineSvg(pl, meta) {
+  // Narrow screens get a narrower viewBox, so text renders larger relative to the chart.
+  const narrow = window.innerWidth < 600;
+  const W = narrow ? 420 : 640, H = narrow ? 320 : 290, M = { l: 34, r: 14, t: 18, b: 34 };
+  const DAY = 86400000;
+  const dates = pl.entries.map((e) => parseDate(e.released).getTime());
+  const x0 = Math.min(...dates) - 150 * DAY;
+  const x1 = Math.max(...dates) + 200 * DAY;
+  const x = (t) => M.l + ((t - x0) / (x1 - x0)) * (W - M.l - M.r);
+  const y = (s) => M.t + ((100 - s) / 100) * (H - M.t - M.b);
+  const parts = [];
+
+  for (const s of [0, 25, 50, 75, 100]) {
+    parts.push(`<line x1="${M.l}" x2="${W - M.r}" y1="${y(s)}" y2="${y(s)}" class="tl-grid"/>`);
+    parts.push(`<text x="${M.l - 6}" y="${y(s) + 4}" class="tl-axis" text-anchor="end">${s}</text>`);
+  }
+  const yStart = new Date(x0).getUTCFullYear() + 1, yEnd = new Date(x1).getUTCFullYear();
+  const yearStep = narrow && yEnd - yStart > 3 ? 2 : 1;
+  for (let yr = yStart; yr <= yEnd; yr += yearStep) {
+    const tx = x(Date.UTC(yr, 0, 1));
+    parts.push(`<line x1="${tx}" x2="${tx}" y1="${M.t}" y2="${H - M.b}" class="tl-grid"/>`);
+    parts.push(`<text x="${tx}" y="${H - M.b + 18}" class="tl-axis" text-anchor="middle">${yr}</text>`);
+  }
+
+  const { lo, hi, p } = pl.ci;
+  parts.push(`<rect x="${M.l}" width="${W - M.l - M.r}" y="${y(hi)}" height="${Math.max(2, y(lo) - y(hi))}" class="tl-band"><title>Your 95% range: ${pct(lo)}–${pct(hi)}</title></rect>`);
+  parts.push(`<line x1="${M.l}" x2="${W - M.r}" y1="${y(p)}" y2="${y(p)}" class="tl-you"/>`);
+  parts.push(`<text x="${M.l + 6}" y="${y(p) - 6}" class="tl-you-label">You · ${pct(p)}</text>`);
+
+  for (const b of meta.humanBaselines ?? []) {
+    parts.push(`<line x1="${M.l}" x2="${W - M.r}" y1="${y(b.score)}" y2="${y(b.score)}" class="tl-baseline"/>`);
+    parts.push(`<text x="${W - M.r - 4}" y="${y(b.score) - 5}" class="tl-axis" text-anchor="end">${esc(b.label)} ${b.score}%${b.verified ? "" : " (unverified)"}</text>`);
+  }
+
+  const f = pl.front;
+  if (f.length) {
+    let d = `M ${x(parseDate(f[0].released).getTime())} ${y(f[0].score)}`;
+    for (let i = 1; i < f.length; i++) d += ` H ${x(parseDate(f[i].released).getTime())} V ${y(f[i].score)}`;
+    d += ` H ${W - M.r}`;
+    parts.push(`<path d="${d}" class="tl-frontier"/>`);
+  }
+
+  if (pl.passed && !pl.beforeAll) {
+    const tx = x(parseDate(pl.passed.released).getTime());
+    parts.push(`<line x1="${tx}" x2="${tx}" y1="${M.t}" y2="${H - M.b}" class="tl-passed"/>`);
+  }
+
+  // Labels are placed greedily (frontier first) and dropped if every spot collides.
+  const placed = [];
+  const overlaps = (b) => placed.some((q) => b.x1 > q.x0 && b.x0 < q.x1 && b.y1 > q.y0 && b.y0 < q.y1);
+  const labelFor = (e, cx, cy) => {
+    const w = e.model.length * 5.6, hgt = 12;
+    for (const [dx, dy, anchor] of [[7, -7, "start"], [7, 15, "start"], [-7, -7, "end"], [-7, 15, "end"], [0, -12, "middle"], [0, 22, "middle"]]) {
+      const tx = cx + dx;
+      const bx0 = anchor === "start" ? tx : anchor === "end" ? tx - w : tx - w / 2;
+      const box = { x0: bx0, x1: bx0 + w, y0: cy + dy - hgt + 2, y1: cy + dy + 2 };
+      if (box.x0 < M.l || box.x1 > W - 2 || box.y0 < 2 || box.y1 > H - M.b) continue;
+      if (overlaps(box)) continue;
+      placed.push(box);
+      return `<text x="${tx}" y="${cy + dy}" text-anchor="${anchor}" class="tl-label">${esc(e.model)}</text>`;
+    }
+    return "";
+  };
+  const dotXY = (e) => [x(parseDate(e.released).getTime()), y(e.score)];
+  pl.entries.forEach((e) => { const [cx, cy] = dotXY(e); placed.push({ x0: cx - 5, x1: cx + 5, y0: cy - 5, y1: cy + 5 }); });
+  const labels = new Map();
+  for (const e of [...f, ...pl.entries.filter((e) => !f.includes(e))]) labels.set(e, labelFor(e, ...dotXY(e)));
+  for (const e of pl.entries) {
+    const [cx, cy] = dotXY(e);
+    parts.push(
+      `<g><title>${esc(e.model)} · ${e.score}% · ${esc(e.setting)} · ${fmtMonth(e.released)}${e.estimate ? " · our estimate" : e.verified ? "" : " · unverified"}</title>` +
+      `<circle cx="${cx}" cy="${cy}" r="${f.includes(e) ? 5.5 : 4.5}" class="${e.estimate ? "tl-dot est" : e.verified ? "tl-dot" : "tl-dot hollow"}"/>` +
+      `${labels.get(e)}</g>`,
+    );
+  }
+
+  return `<svg viewBox="0 0 ${W} ${H}" class="timeline" role="img" aria-label="${esc(meta.name)} scores over time, with your score band">${parts.join("")}</svg>`;
+}
+
+/* ---------- receipt ---------- */
+
+// Compact form for the narrow receipt: "by Oct 2021 at the latest" -> "≤ OCT 2021".
+const shortPassed = (pl) => passedText(pl).replace(/^by (.+) at the latest$/i, "≤ $1").toUpperCase();
+
+function orderNo(run) {
+  return String(hashString(JSON.stringify(run.r)) % 10000).padStart(4, "0");
+}
+
+function receipt(rows, run, g) {
+  const line = (left, right, cls = "") => h("div", { class: `r-line ${cls}` }, h("span", {}, left), h("span", { class: "r-dots", "aria-hidden": "true" }), h("span", {}, right));
+  const held = rows.filter((r) => !r.pl.passed).length;
+  const lines = [
+    h("div", { class: "r-head" }, h("div", { class: "r-logo" }, logoMark(), "MEATBENCH DELI"), h("div", {}, "Fresh benchmarks, daily")),
+    h("div", { class: "r-meta" },
+      h("span", {}, `ORDER #${orderNo(run)}`),
+      h("span", {}, run.d ? `DAILY #${dailyNumber(run.d)}` : MODE_NAMES[run.m] ?? "RUN")),
+    h("hr", { class: "r-sep" }),
+    ...rows.flatMap(({ meta, pl }) => [
+      line(`${meta.category.toUpperCase()} (${meta.name})`, `${pct(pl.ci.p)}`, "r-item"),
+      line(`  ≈ ${matchLabel(closestModel(pl))}`, pl.passed ? `PASSED ${shortPassed(pl)}` : "NOT PASSED ★", pl.passed ? "r-sub" : "r-sub win"),
+    ]),
+    h("hr", { class: "r-sep" }),
+    ...(() => { const v = versusFor(rows, run); return v ? [line(`VS ${v.opp.name.toUpperCase()}`, `${v.w}–${v.l}${v.d ? `–${v.d}` : ""}`, v.w > v.l ? "r-total win" : "r-total")] : []; })(),
+    line("CATEGORIES HELD", `${held}/${rows.length}`, "r-total"),
+    run.c > 1 ? line("BEST STREAK", `x${run.c}`) : null,
+    run.t ? line("TIME AT COUNTER", fmtDuration(run.t)) : null,
+  ].filter(Boolean);
+  const stamp = h("div", { class: `stamp ${g.cls}`, "aria-label": `Grade: ${g.name}` },
+    h("span", { class: "stamp-top" }, "MEATBENCH GRADE"),
+    h("strong", {}, g.name),
+    h("span", { class: "stamp-sub" }, g.sub));
+  const foot = h("div", { class: "r-foot" }, "THANK YOU FOR BEING HUMAN", h("div", { class: "r-barcode", "aria-hidden": "true" }));
+  return { el: h("div", { class: "receipt-wrap" }, h("div", { class: "receipt" }, lines, stamp, foot)), lines: [...lines], foot, stamp };
+}
+
+async function printReceipt({ el, lines, foot, stamp }, g, animate) {
+  if (!animate || reducedMotion()) {
+    [...lines, foot, stamp].forEach((l) => l.classList.add("shown"));
+    return;
+  }
+  lines = [...lines, foot];
+  for (const l of lines) {
+    await new Promise((r) => setTimeout(r, 85));
+    if (!l.isConnected) return;
+    l.classList.add("shown");
+    sfx.print();
+  }
+  await new Promise((r) => setTimeout(r, 350));
+  stamp.classList.add("shown", "slam");
+  sfx.stamp();
+  setTimeout(() => {
+    shake(el);
+    if (g.cls === "a5" || g.cls === "prime") { confetti(stamp, { count: 60, spread: 1.6 }); if (g.cls === "a5") sfx.fanfare(); }
+  }, 180);
+}
+
+/* ---------- share card (canvas, receipt style) ---------- */
+
+const STAMP_INK = { a5: "#a87a0a", prime: "#b3261e", choice: "#2e7d4f", select: "#285aa0", ground: "#6e503c" };
+
+export async function drawCard(rows, run) {
+  try { await Promise.all([document.fonts.load('700 30px "Plex Mono"'), document.fonts.load('400 30px "Plex Mono"'), document.fonts.load('800 60px "Bricolage"')]); } catch { /* fall back */ }
+  const g = grade(rows);
+  const W = 1080, H = 540 + rows.length * 104 + 400;
+  const om = overallMatch(rows);
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const x = c.getContext("2d");
+  const mono = (w, s) => `${w} ${s}px "Plex Mono", ui-monospace, Consolas, monospace`;
+  const disp = (w, s) => `${w} ${s}px "Bricolage", ui-sans-serif, system-ui, sans-serif`;
+
+  // background: deli counter red with a paper receipt on it
+  x.fillStyle = "#b8352a"; x.fillRect(0, 0, W, H);
+  x.fillStyle = "rgba(255,255,255,0.06)";
+  for (let i = -H; i < W; i += 48) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + H, H); x.lineTo(i + H + 20, H); x.lineTo(i + 20, 0); x.fill(); }
+
+  const px = 110, pw = W - 220, top = 60, bottom = H - 60;
+  x.fillStyle = "#fbf6ec";
+  x.beginPath();
+  x.moveTo(px, top);
+  x.lineTo(px + pw, top);
+  x.lineTo(px + pw, bottom);
+  for (let i = px + pw; i > px; i -= 24) { x.lineTo(i - 12, bottom - 12); x.lineTo(i - 24, bottom); }
+  x.closePath();
+  x.shadowColor = "rgba(0,0,0,0.25)"; x.shadowBlur = 30; x.shadowOffsetY = 10;
+  x.fill();
+  x.shadowColor = "transparent";
+
+  const ink = "#2a1d17", muted = "#7a6656";
+  const L = px + 50, R = px + pw - 50;
+  let y = top + 90;
+  x.fillStyle = ink; x.textAlign = "center";
+  x.font = disp(800, 52);
+  const logo = await loadLogo();
+  if (logo) {
+    const s = 66, gap = 14, label = "MEATBENCH DELI", x0 = W / 2 - (s + gap + x.measureText(label).width) / 2;
+    x.drawImage(logo, x0, y - 52, s, s);
+    x.textAlign = "left"; x.fillText(label, x0 + s + gap, y); x.textAlign = "center";
+  } else x.fillText("🥩 MEATBENCH DELI", W / 2, y);
+  y += 44; x.font = mono(400, 24); x.fillStyle = muted;
+  x.fillText(run.d ? `DAILY #${dailyNumber(run.d)} · ORDER #${orderNo(run)}` : `WHEN DID AI PASS YOU? · ORDER #${orderNo(run)}`, W / 2, y);
+  y += 70;
+  const vs = versusFor(rows, run);
+  const head = vs ? `Me ${vs.w}–${vs.l} ${vs.opp.name}` : om ? `I'm ${tierPhrase(om.tier)}` : "I'm a human. Allegedly.";
+  x.fillStyle = ink; x.font = disp(800, head.length > 30 ? 38 : 46);
+  x.fillText(head, W / 2, y);
+  if (om) { y += 42; x.font = mono(400, 24); x.fillStyle = muted; x.fillText((vs ? `and I'm ${tierPhrase(om.tier)}` : `closest single model: ${om.name}`).toUpperCase(), W / 2, y); }
+  y += 44;
+  const dash = () => { x.strokeStyle = muted; x.setLineDash([10, 8]); x.beginPath(); x.moveTo(L, y); x.lineTo(R, y); x.stroke(); x.setLineDash([]); };
+  dash(); y += 56;
+
+  const row = (left, right, font, color = ink, rightColor = color) => {
+    x.font = font; x.textAlign = "left"; x.fillStyle = color; x.fillText(left, L, y);
+    x.textAlign = "right"; x.fillStyle = rightColor; x.fillText(right, R, y);
+    const lw = x.measureText(right).width;
+    x.textAlign = "left";
+    const used = x.measureText(left).width;
+    x.fillStyle = muted;
+    for (let d = L + used + 14; d < R - lw - 14; d += 14) x.fillRect(d, y - 6, 3, 3);
+  };
+  for (const { meta, pl, values } of rows) {
+    row(`${meta.category.toUpperCase()}  ${values.map(emoji).join("")}`, pct(pl.ci.p), mono(700, 30));
+    y += 40;
+    const m = closestModel(pl);
+    let left = `  ≈ ${matchLabel(m)}`;
+    x.font = mono(400, 24);
+    while (x.measureText(left).width > 470 && left.length > 6) left = left.slice(0, -2) + "…";
+    row(left, pl.passed ? `PASSED ${shortPassed(pl)}` : "NOT PASSED ★", mono(400, 24), muted, pl.passed ? ink : "#2e7d4f");
+    y += 64;
+  }
+  y -= 20; dash(); y += 50;
+  row("CATEGORIES HELD", `${rows.filter((r) => !r.pl.passed).length}/${rows.length}`, mono(700, 30));
+
+  // stamp
+  x.save();
+  x.translate(W / 2, y + 160);
+  x.rotate(-0.08);
+  const ink2 = STAMP_INK[g.cls] ?? STAMP_INK.prime;
+  x.fillStyle = ink2;
+  x.fillRect(-180, -84, 360, 168);
+  x.strokeStyle = "rgba(255,250,240,0.85)"; x.lineWidth = 3;
+  x.strokeRect(-168, -72, 336, 144);
+  x.fillStyle = "#fffaf0";
+  x.textAlign = "center";
+  x.font = mono(700, 18); x.fillText("MEATBENCH GRADE", 0, -38);
+  x.font = disp(800, g.name.length > 8 ? 46 : 62); x.fillText(g.name, 0, 22);
+  x.font = mono(400, 15); x.fillText(g.sub.toUpperCase().slice(0, 34), 0, 54);
+  x.restore();
+
+  x.textAlign = "center"; x.fillStyle = "#fbf6ec"; x.font = mono(400, 22);
+  x.fillText("Real benchmark items vs published model scores", W / 2, H - 22);
+  return c;
+}
+
+/* ---------- text share ---------- */
+
+/**
+ * A result link. It goes through the era's preview page (r/<id>/, pre-generated), so link cards on
+ * X, Discord etc. show the sharer's era; that page forwards to the app with the run after the #.
+ */
+function shareUrl(run, vs, om) {
+  const page = vs ? "r/vs/" : om?.tier ? `r/${om.tier.id}/` : "";
+  return `${new URL(page, new URL(".", location.href)).href}#r=${encodeRun(run)}`;
+}
+
+function shareText(rows, run, url) {
+  const g = grade(rows);
+  const vs = versusFor(rows, run);
+  const head = vs ? `🥩 Meatbench · Me ${vs.w}–${vs.l} ${vs.opp.name}` : run.d ? `🥩 Meatbench #${dailyNumber(run.d)} · ${g.name}` : `🥩 Meatbench · ${g.name}`;
+  const pad = Math.max(...rows.map((r) => r.meta.category.length));
+  const lines = rows.map(({ meta, pl, values }) =>
+    `${meta.category.padEnd(pad)} ${values.map(emoji).join("")}  ≈ ${matchLabel(closestModel(pl))}`);
+  const om = overallMatch(rows);
+  return [head, om ? `Overall I'm ${tierPhrase(om.tier)} (closest: ${om.name}).` : null, ...lines, url].filter(Boolean).join("\n");
+}
+
+/* ---------- jokes ---------- */
+
+function quip(pl) {
+  if (!pl.passed) return "Still ahead of every model we list. The next release is probably training right now.";
+  if (pl.beforeAll) return "The oldest model we list already beats you. It's been deprecated. You haven't. Yet.";
+  const near = pl.inBand.map((e) => e.model);
+  if (near.length) return `Statistically indistinguishable from ${near.slice(0, 3).join(", ")}. Weights not available.`;
+  return `${pl.passed.model} passed you in ${fmtMonth(pl.passed.released)}. Nobody told you.`;
+}
+
+/* ---------- main render ---------- */
+
+export function renderResults(root, scoresData, run, { shared = false, onRestart, onFight, streak, animate = false } = {}) {
+  currentScores = scoresData;
+  const rows = BENCH_ORDER.filter((b) => run.r[b]?.length && scoresData.benchmarks[b]).map((b) => ({
+    bench: b,
+    meta: scoresData.benchmarks[b],
+    values: run.r[b],
+    pl: placement(scoresData, b, run.r[b]),
+  }));
+
+  const vs = versusFor(rows, run);
+  const om = overallMatch(rows);
+  const url = shareUrl(run, vs, om);
+  const toast = h("p", { class: "toast", "aria-live": "polite" });
+  const say = (msg) => { toast.textContent = msg; setTimeout(() => (toast.textContent = ""), 2500); };
+
+  const copyText = async () => {
+    try { await navigator.clipboard.writeText(shareText(rows, run, url)); say("Copied!"); sfx.click(); }
+    catch { say("Couldn't copy. Select the link manually."); }
+  };
+  const copyImage = async () => {
+    const canvas = await drawCard(rows, run);
+    const blob = await new Promise((res) => canvas.toBlob(res, "image/png"));
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      say("Receipt copied as image!");
+    } catch {
+      const a = h("a", { href: URL.createObjectURL(blob), download: "meatbench.png" });
+      a.click();
+      say("Receipt downloaded.");
+    }
+    sfx.print();
+  };
+
+  const g = grade(rows);
+  const hl = headline(rows);
+  const rc = receipt(rows, run, g);
+  document.title = vs ? `Me ${vs.w}–${vs.l} ${vs.opp.name} · Meatbench` : om ? `I'm ${tierPhrase(om.tier)} · Meatbench` : "Meatbench";
+
+  // The natural next fight: a rematch, or the model you just matched.
+  function fightCta() {
+    const name = vs ? vs.opp.name : om?.name;
+    const opp = name && opponents(scoresData).get(name);
+    if (!onFight || !opp || Object.keys(opp.scores).length < 2) return null;
+    const label = vs ? (shared ? `Fight ${name} yourself →` : `Rematch ${name} →`) : `Think you can take ${name}? Fight it →`;
+    return h("p", { class: "fight-cta" }, h("button", { class: "linklike", type: "button", onclick: () => onFight(name) }, label));
+  }
+
+  clear(root).append(
+    h("section", { class: "results" },
+      shared ? h("p", { class: "banner" }, "Someone shared their Meatbench receipt with you.") : null,
+      h("div", { class: "results-top" },
+        h("div", { class: "results-intro" },
+          vs ? versusPanel(vs) : null,
+          h("p", { class: "kicker" }, run.d ? `Daily #${dailyNumber(run.d)} · your model card` : "Your model card"),
+          om
+            ? h("h2", { class: "headline-title" }, `You're ${om.tier.conf < 0.5 ? "probably " : ""}${om.tier.a} `, h("mark", {}, om.tier.name.replace(/-/g, "‑")), ".")
+            : h("h2", { class: "headline-title" }, hl.title),
+          om ? h("p", { class: "muted" }, om.tier.quip) : null,
+          om ? tierBar(om.tier) : null,
+          om ? h("p", { class: "muted small" }, "Closest single model: ", h("strong", {}, om.name), ` (${om.org}, ${fmtMonth(om.released)}). `,
+            om.ties.length ? tiesLine(om.ties) : null,
+            run.m === "full" ? " Play again to narrow it down." : " Full mode narrows it down.") : null,
+          h("table", { class: "match-table" },
+            h("tbody", {}, rows.map(({ meta, pl }) => {
+              const m = closestModel(pl);
+              return h("tr", {},
+                h("th", {}, meta.category),
+                h("td", { class: "mono" }, pct(pl.ci.p)),
+                h("td", {}, m?.above ? h("span", { class: "win" }, "beats every model") : [h("span", { class: "approx" }, "≈ "), h("strong", {}, m?.entry.model ?? "—"), m?.entry.estimate ? h("span", { class: "est" }, " est.") : null]),
+                h("td", { class: "muted small" }, pl.passed ? `passed you ${passedText(pl).replace(/^by /, "≤ ").replace(/ at the latest$/, "")}` : h("span", { class: "win" }, "not passed yet")));
+            })),
+          ),
+          h("p", { class: "muted" }, `${hl.title} ${hl.sub}`),
+          streak > 1 ? h("p", { class: "streak" }, `🔥 ${streak}-day streak`) : null,
+          h("div", { class: "share-row" },
+            h("button", { class: "btn primary", onclick: copyImage }, "📸 Copy receipt"),
+            h("button", { class: "btn", onclick: copyText }, "📋 Copy text + link"),
+            h("button", { class: "btn ghost", onclick: onRestart }, shared ? "Take it yourself →" : "Play again"),
+          ),
+          fightCta(),
+          toast,
+        ),
+        rc.el,
+      ),
+      h("h3", { class: "section-title" }, "The fine print"),
+      rows.map(({ bench, meta, pl, values }) =>
+        h("article", { class: "bench-result", id: `sec-${bench}` },
+          h("header", {},
+            h("div", {},
+              h("h3", {}, meta.category, " ", h("span", { class: "muted" }, `· ${meta.name}`)),
+              h("p", { class: "score" }, h("strong", {}, pct(pl.ci.p)), ` (${pl.k % 1 ? pl.k.toFixed(1) : pl.k}/${pl.n}) · 95% range ${pct(pl.ci.lo)}–${pct(pl.ci.hi)}`),
+              h("p", { class: "emoji-row", "aria-hidden": "true" }, values.map(emoji).join("")),
+            ),
+            h("div", { class: "passed" },
+              h("span", { class: "muted" }, "AI passed you"),
+              h("strong", { class: pl.passed ? "" : "win" }, passedText(pl)),
+              pl.passedEarly !== pl.passedLate ? h("span", { class: "muted small" }, `range: ${passedRangeText(pl)}`) : null,
+            ),
+          ),
+          h("p", { class: "quip" }, quip(pl)),
+          h("div", { class: "chart", html: timelineSvg(pl, meta) }),
+          h("details", { class: "sources" },
+            h("summary", {}, "Model scores & sources"),
+            h("table", {},
+              h("thead", {}, h("tr", {}, h("th", {}, "Model"), h("th", {}, "Released"), h("th", {}, "Score"), h("th", {}, "Setting"), h("th", {}, "Source"))),
+              h("tbody", {}, pl.entries.map((e) =>
+                h("tr", {},
+                  h("td", {}, e.model),
+                  h("td", {}, fmtMonth(e.released) + (e.estimated ? " (approx.)" : "")),
+                  h("td", {}, `${e.score}%`, e.estimate ? h("span", { class: "est" }, " est.") : null),
+                  h("td", {}, e.setting),
+                  h("td", {}, e.estimate ? h("span", { class: "muted", title: e.note ?? "" }, "our guess") : [h("a", { href: e.source, target: "_blank", rel: "noopener" }, "link"), e.verified ? "" : " · unverified"]),
+                ))),
+            ),
+            h("p", { class: "muted small" }, `Metric: ${meta.metric}. Models were tested under their own published settings; you were tested zero-shot, timed, with no tools.`),
+          ),
+        ),
+      ),
+      h("details", { class: "how" },
+        h("summary", {}, "How is this calculated?"),
+        h("p", {}, "You answered items drawn at random from the real test sets. Your score is plain accuracy with a 95% Wilson interval, which is why it's a range: with only a few questions the uncertainty is big. Play more (Full mode, or Daily over several days) and it narrows."),
+        h("p", {}, "\"AI passed you\" is the release date of the first model on the list whose published score beats yours. Model scores come from their papers and launch posts (linked above). Hollow dots haven't been double-checked yet; dashed dots are our own estimates for benchmarks the labs stopped reporting because everything scores ~95%. ARC numbers for 2025–2026 models come from the ARC Prize leaderboard; SimpleQA numbers from Kaggle and from Epoch AI's SimpleQA Verified runs (CC BY 4.0). Per category, \"≈\" is the model whose score is closest to yours. Overall, we score every model on how likely it is to have produced your exact right/wrong pattern across everything you played (bigger categories count more). Your era (\"late-2026 frontier model\" and so on) is the release period whose models fit you best, each era weighted equally so busy release years don't win by headcount; the bar shows how the fit splits across eras, and \"probably\" means no era has more than half of it. The closest single model is the best fit overall. In a head-to-head, a category goes to whoever has the higher number; \"too close to call\" means the model's score sits inside your 95% interval, so a rematch could flip it. Where a model has no published score for a category, it gets the best score any model had by its release date. With a handful of questions lots of models fit about as well, so we list the ones we can't rule out. The meat grade, streaks, quips and sounds are just for fun and don't affect anything."),
+      ),
+    ),
+  );
+  printReceipt(rc, g, animate);
+}

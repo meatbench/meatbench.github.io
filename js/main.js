@@ -1,0 +1,528 @@
+import { h, clear, fmtDuration, logoMark } from "./ui.js";
+import { createRng, hashString, randomSeed, sample, todayUTC, dailyNumber } from "./core/rng.js";
+import { entriesFor, fmtMonth } from "./core/stats.js";
+import { renderGsm8k } from "./bench/gsm8k.js";
+import { renderArc } from "./bench/arc.js";
+import { renderBbh } from "./bench/bbh.js";
+import { renderSimpleQa } from "./bench/simpleqa.js";
+import { renderHumanEval, warmPython } from "./bench/humaneval.js";
+import { renderWriter } from "./bench/writer.js";
+import { renderResults, decodeRun, encodeRun, BENCH_ORDER, opponents } from "./results.js";
+import { sfx, isSoundOn, setSound, floatText } from "./fx.js";
+
+const app = document.getElementById("app");
+
+const RENDER = {
+  gsm8k: renderGsm8k,
+  bbh: renderBbh,
+  simpleqa: renderSimpleQa,
+  humaneval: renderHumanEval,
+  ifeval: renderWriter,
+  arc1: renderArc,
+  arc2: renderArc,
+};
+
+const CORE = ["gsm8k", "bbh", "arc1"];
+const TRACKS = {
+  trivia: { bench: "simpleqa", icon: "QA", label: "Trivia", desc: "Obscure facts. The models hallucinate here. So will you." },
+  writer: { bench: "ifeval", icon: "IF", label: "Writing", desc: "Follow instructions to the letter. Allegedly your thing." },
+  dev: { bench: "humaneval", icon: "PY", label: "Coding", desc: "Python in your browser. No Copilot. Raw dogging it." },
+  hard: { bench: "arc2", icon: "A2", label: "Hard puzzles", desc: "The last human moat. Was." },
+};
+const MODES = {
+  quick: { label: "Quick", tag: "Low reasoning effort", counts: { gsm8k: 4, bbh: 4, arc1: 1, simpleqa: 4, ifeval: 2, humaneval: 1, arc2: 1 } },
+  full: { label: "Full", tag: "XHigh reasoning effort", counts: { gsm8k: 10, bbh: 10, arc1: 3, simpleqa: 8, ifeval: 4, humaneval: 3, arc2: 2 } },
+  vs: { label: "Versus", tag: "Pick a fight", counts: { gsm8k: 4, bbh: 4, arc1: 1, simpleqa: 4, ifeval: 1, humaneval: 1, arc2: 1 } },
+  daily: { label: "Daily", tag: "Today's special", counts: { gsm8k: 4, bbh: 4, arc1: 1, simpleqa: 3 }, fixed: ["gsm8k", "bbh", "simpleqa", "arc1"] },
+};
+// Rough minutes per item, for the time estimate on the mode cards.
+const MINUTES = { gsm8k: 0.6, bbh: 0.6, simpleqa: 0.3, ifeval: 2.5, humaneval: 4, arc1: 2.5, arc2: 4 };
+
+/* ---------- small persistent prefs & daily history (this device only) ---------- */
+
+const store = {
+  get(key, fallback) {
+    try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch { return fallback; }
+  },
+  set(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* storage unavailable: fine */ }
+  },
+  del(key) {
+    try { localStorage.removeItem(key); } catch { /* ignore */ }
+  },
+};
+const HISTORY_KEY = "meatbench:daily";
+const TRACKS_KEY = "meatbench:tracks";
+const THEME_KEY = "meatbench:theme";
+const VS_KEY = "meatbench:vs";
+
+function streakFrom(hist, today) {
+  let n = 0;
+  const d = new Date(`${today}T00:00:00Z`);
+  while (hist[d.toISOString().slice(0, 10)]) { n++; d.setUTCDate(d.getUTCDate() - 1); }
+  return n;
+}
+
+/* ---------- data ---------- */
+
+const cache = {};
+function getJSON(path) {
+  if (!cache[path]) {
+    cache[path] = fetch(path).then((r) => {
+      if (!r.ok) throw new Error(`${path}: ${r.status}`);
+      return r.json();
+    });
+    cache[path].catch(() => delete cache[path]);
+  }
+  return cache[path];
+}
+
+const LOADERS = {
+  gsm8k: async (n, rng) => sample(await getJSON("data/gsm8k/test.json"), n, rng),
+  simpleqa: async (n, rng) => sample(await getJSON("data/simpleqa/test.json"), n, rng),
+  humaneval: async (n, rng) => sample(await getJSON("data/humaneval/problems.json"), n, rng),
+  ifeval: async (n, rng) => sample(await getJSON("data/ifeval/prompts.json"), n, rng),
+  // BBH's published score is the mean of the 27 subtask accuracies, so pick a
+  // subtask uniformly first, then an item within it.
+  bbh: async (n, rng) => {
+    const tasks = await getJSON("data/bbh/tasks.json");
+    const names = Object.keys(tasks);
+    const seen = new Set();
+    const out = [];
+    while (out.length < n) {
+      const task = names[Math.floor(rng() * names.length)];
+      const i = Math.floor(rng() * tasks[task].length);
+      if (seen.has(`${task}:${i}`)) continue;
+      seen.add(`${task}:${i}`);
+      out.push({ task, ...tasks[task][i] });
+    }
+    return out;
+  },
+  arc1: (n, rng) => loadArc("arc", n, rng),
+  arc2: (n, rng) => loadArc("arc2", n, rng),
+};
+async function loadArc(dir, n, rng) {
+  const ids = sample(await getJSON(`data/${dir}/index.json`), n, rng).map((e) => e.id);
+  return Promise.all(ids.map((id) => getJSON(`data/${dir}/tasks/${id}.json`)));
+}
+
+function benchesFor(mode, tracks, opp) {
+  if (MODES[mode].fixed) return MODES[mode].fixed;
+  if (opp) return BENCH_ORDER.filter((b) => opp.scores[b]);
+  const chosen = [...CORE, ...tracks.map((t) => TRACKS[t].bench)];
+  return BENCH_ORDER.filter((b) => chosen.includes(b));
+}
+
+function estimate(mode, tracks, opp) {
+  const c = MODES[mode].counts;
+  const mins = benchesFor(mode, tracks, opp).reduce((s, b) => s + (c[b] ?? 0) * MINUTES[b], 0);
+  return `~${Math.max(1, Math.round(mins))} min`;
+}
+
+async function buildRun(mode, tracks, opp) {
+  const seed = mode === "daily" ? hashString(`meatbench-daily-${todayUTC()}`) : randomSeed();
+  const rng = createRng(seed);
+  const counts = MODES[mode].counts;
+  const sections = [];
+  for (const bench of benchesFor(mode, tracks, opp)) {
+    sections.push({ bench, items: await LOADERS[bench](counts[bench], rng) });
+  }
+  return sections;
+}
+
+/* ---------- screens ---------- */
+
+let scores;
+
+function heroReceipt() {
+  const line = (a, b, cls = "") => h("div", { class: `r-line shown ${cls}` }, h("span", {}, a), h("span", { class: "r-dots" }), h("span", {}, b));
+  return h("div", { class: "hero-receipt", "aria-hidden": "true" },
+    h("div", { class: "receipt mini" },
+      h("div", { class: "r-head shown" }, h("div", { class: "r-logo" }, logoMark(), "MEATBENCH DELI")),
+      h("hr", { class: "r-sep shown" }),
+      line("MATH", "75%", "r-item"), line("  ≈ GPT-3.5", "PASSED MAR 2023", "r-sub"),
+      line("LOGIC", "70%", "r-item"), line("  ≈ PaLM 540B", "PASSED MAR 2023", "r-sub"),
+      line("PUZZLES", "100%", "r-item"), line("  ≈ beats every model", "NOT PASSED ★", "r-sub win"),
+      h("hr", { class: "r-sep shown" }),
+      line("CATEGORIES HELD", "1/3", "r-total"),
+      h("div", { class: "stamp choice shown" }, h("span", { class: "stamp-top" }, "GRADE"), h("strong", {}, "CHOICE")),
+    ));
+}
+
+/** Models you can fight: at least two categories on file, newest first. */
+function fightable() {
+  return [...opponents(scores).values()]
+    .filter((m) => Object.keys(m.scores).length >= 2)
+    .sort((a, b) => b.released.localeCompare(a.released) || a.name.localeCompare(b.name));
+}
+
+function versusPicker() {
+  const list = fightable();
+  const saved = store.get(VS_KEY, null);
+  let opp = list.find((m) => m.name === saved) ?? list.find((m) => /Opus/.test(m.name)) ?? list[0];
+  const select = h("select", { class: "vs-select", "aria-label": "Opponent" });
+  const byYear = Map.groupBy ? Map.groupBy(list, (m) => m.released.slice(0, 4)) : list.reduce((g, m) => g.set(m.released.slice(0, 4), [...(g.get(m.released.slice(0, 4)) ?? []), m]), new Map());
+  for (const [year, ms] of byYear) {
+    select.append(h("optgroup", { label: year }, ms.map((m) => h("option", { value: m.name, selected: m === opp }, `${m.name} · ${m.org}`))));
+  }
+  const info = h("div", { class: "vs-info" });
+  const go = h("button", { class: "btn primary", type: "button" });
+  const draw = () => {
+    clear(info).append(
+      h("p", { class: "muted small" }, `${opp.org}, ${fmtMonth(opp.released)} · ${Object.keys(opp.scores).length} rounds · ${estimate("vs", [], opp)}`),
+      h("ul", { class: "vs-stats" }, BENCH_ORDER.filter((b) => opp.scores[b]).map((b) =>
+        h("li", {}, h("span", {}, scores.benchmarks[b].category), h("strong", { class: "mono" }, `${opp.scores[b].score}%`, opp.scores[b].estimate ? h("span", { class: "est" }, " est.") : null)))),
+    );
+    go.textContent = `Fight ${opp.name} →`;
+  };
+  select.addEventListener("change", () => { opp = list.find((m) => m.name === select.value); store.set(VS_KEY, opp.name); sfx.click(); draw(); });
+  go.addEventListener("click", () => { sfx.click(); play("vs", [], opp); });
+  draw();
+  return h("div", { class: "vs-picker" }, select, info, go);
+}
+
+function landing() {
+  history.replaceState(null, "", location.pathname);
+  document.title = "Meatbench · When did AI pass you?";
+  const today = todayUTC();
+  const hist = store.get(HISTORY_KEY, {});
+  const playedToday = hist[today];
+  let tracks = store.get(TRACKS_KEY, ["trivia"]).filter((t) => TRACKS[t]);
+
+  const modes = h("div", { class: "modes" });
+  const drawModes = () => {
+    clear(modes);
+    for (const key of ["quick", "full", "daily"]) {
+      const isDaily = key === "daily";
+      const benches = benchesFor(key, tracks);
+      const desc = isDaily && playedToday
+        ? "Served. Tap to see your receipt."
+        : isDaily
+          ? "Same questions for everyone today. Compare losses with friends."
+          : benches.map((b) => `${MODES[key].counts[b]} ${scores.benchmarks[b].category.toLowerCase()}`).join(" · ");
+      modes.append(h("button", {
+        class: "ticket" + (isDaily ? " daily" : ""),
+        onclick: () => { sfx.click(); isDaily && playedToday ? showResults(playedToday, { streak: streakFrom(hist, today) }) : play(key, tracks); },
+      },
+        h("span", { class: "ticket-tag" }, MODES[key].tag),
+        h("span", { class: "ticket-title" }, isDaily ? `Daily #${dailyNumber(today)}` : MODES[key].label, isDaily && playedToday ? " ✓" : ""),
+        h("span", { class: "ticket-time" }, estimate(key, tracks)),
+        h("span", { class: "ticket-desc" }, desc),
+      ));
+    }
+  };
+
+  const chips = h("div", { class: "chips", role: "group", "aria-label": "Extra categories" },
+    Object.entries(TRACKS).map(([key, t]) => {
+      const btn = h("button", {
+        type: "button", class: "chip", "aria-pressed": String(tracks.includes(key)),
+        onclick: () => {
+          tracks = tracks.includes(key) ? tracks.filter((x) => x !== key) : [...tracks, key];
+          btn.setAttribute("aria-pressed", String(tracks.includes(key)));
+          store.set(TRACKS_KEY, tracks);
+          sfx.click();
+          drawModes();
+        },
+      }, h("span", { class: "chip-icon", "aria-hidden": "true" }, t.icon), h("span", {}, h("strong", {}, t.label), h("small", {}, t.desc)));
+      return btn;
+    }));
+
+  drawModes();
+  clear(app).append(
+    h("section", { class: "hero" },
+      h("div", { class: "hero-text" },
+        h("p", { class: "kicker" }, "Evals for biological language models"),
+        h("h1", {}, "When did AI ", h("mark", {}, "pass"), " you?"),
+        h("p", { class: "lede" }, "Real items from the benchmarks AI labs brag about. Same questions, same grading, no tools. Find out which month you became obsolete."),
+      ),
+      heroReceipt(),
+    ),
+    h("section", { class: "picker" },
+      h("h2", { class: "step" }, h("span", { class: "step-no" }, "1"), "Pick your sides"),
+      h("p", { class: "muted small" }, "Math, Logic and Puzzles come with every order. Add more ways to lose:"),
+      chips,
+      h("h2", { class: "step" }, h("span", { class: "step-no" }, "2"), "Pick your compute budget"),
+      modes,
+      h("h2", { class: "step" }, h("span", { class: "step-no" }, "3"), "Or pick a fight"),
+      h("p", { class: "muted small" }, "One model, every category it has a score in. Winner takes the screenshot."),
+      versusPicker(),
+      h("details", { class: "bench-details" },
+        h("summary", {}, "What's on the menu?"),
+        h("ul", { class: "bench-list" },
+          BENCH_ORDER.map((b) => h("li", {}, h("strong", {}, `${scores.benchmarks[b].category}: `), `${scores.benchmarks[b].name}. ${scores.benchmarks[b].blurb}`)),
+        ),
+      ),
+      h("p", { class: "muted small" }, "Nothing you answer leaves your browser. You are not the training data here. Picks and daily results stay on this device. ",
+        Object.keys(hist).length ? h("button", { class: "linklike", onclick: () => { store.del(HISTORY_KEY); store.del(TRACKS_KEY); store.del(THEME_KEY); store.del(VS_KEY); landing(); } }, "Forget my data") : null),
+    ),
+  );
+}
+
+/* ---------- leaving mid-run ---------- */
+
+let runActive = false;
+let abortRun = () => {};
+const LEAVE_MSG = "Leave the eval? Your answers so far will be lost.";
+window.addEventListener("beforeunload", (e) => {
+  if (!runActive) return;
+  e.preventDefault();
+  e.returnValue = ""; // browsers show their own generic text
+});
+/** In-app navigation guard: true if it's fine to leave. */
+const confirmLeave = () => !runActive || window.confirm(LEAVE_MSG);
+
+/* ---------- the run: rounds, ladder, combos ---------- */
+
+const ROUND_QUIPS = [
+  "They did this in under a second. Take your time.",
+  "No tools, no browsing, no chain-of-thought tokens billed to anyone.",
+  "Reminder: you run on sandwiches. They run on gigawatts.",
+  "Accelerate.",
+  "Your context window is about seven items. Use it wisely.",
+  "The models got the same questions. They just got them faster.",
+];
+
+/** At most 8 rows for the intro: the current top score, the newest models, and a few older reference points. */
+function ladderPreview(entries) {
+  const bySota = [...entries].sort((a, b) => b.score - a.score || b.released.localeCompare(a.released));
+  const newest = [...entries].sort((a, b) => b.released.localeCompare(a.released));
+  const pick = new Set([bySota[0], ...newest.slice(0, 4)]);
+  const older = newest.slice(4).filter((e) => !pick.has(e));
+  const k = Math.min(older.length, 8 - pick.size);
+  for (let j = 0; j < k; j++) pick.add(older[k === 1 ? 0 : Math.round((j * (older.length - 1)) / (k - 1))]);
+  return [...pick].sort((a, b) => b.score - a.score);
+}
+
+function ladderHud(bench, opp) {
+  const entries = [...entriesFor(scores, bench)].sort((a, b) => a.score - b.score);
+  const isOpp = (e) => opp && e === opp.scores[bench];
+  const track = h("div", { class: "ladder-track" },
+    entries.map((e) => h("span", { class: `ladder-tick${isOpp(e) ? " opp" : ""}`, style: { left: `${e.score}%` }, title: `${e.model} · ${e.score}%` })),
+  );
+  const you = h("span", { class: "ladder-you", style: { left: "0%" } }, "YOU");
+  track.append(you);
+  const caption = h("p", { class: "ladder-caption" }, "Answer to get on the ladder.");
+  const el = h("div", { class: "ladder" }, track, caption);
+  let lastAbove = null;
+
+  function update(values) {
+    const p = (values.reduce((s, v) => s + v, 0) / values.length) * 100;
+    you.style.left = `${p}%`;
+    you.classList.add("on");
+    const below = entries.filter((e) => e.score < p);
+    const next = entries.find((e) => e.score >= p);
+    caption.textContent = "";
+    caption.append(
+      h("strong", {}, `You ${Math.round(p)}%`),
+      below.length ? ` · above ${below.at(-1).model}` : " · below every model on the list. Even the old ones.",
+      next ? h("span", { class: "muted" }, ` · next: ${next.model} (${next.score}%)`) : h("span", { class: "win" }, " · above every model. Enjoy it while it lasts."),
+    );
+    if (lastAbove !== null && below.length > lastAbove) {
+      sfx.levelUp();
+      floatText(you, `passed ${below.at(-1).model}`, "up");
+    } else if (lastAbove !== null && below.length < lastAbove) {
+      sfx.levelDown();
+      floatText(you, `${entries[below.length].model} mogged you`, "down");
+    }
+    lastAbove = below.length;
+  }
+  return { el, update, entries };
+}
+
+async function play(mode, tracks, opp = null) {
+  history.replaceState(null, "", location.pathname); // a reload mid-run shouldn't show the previous result
+  clear(app).append(h("p", { class: "loading" }, "Sampling the eval set… (zero contamination, promise)"));
+  let sections;
+  try {
+    sections = await buildRun(mode, tracks, opp);
+  } catch (err) {
+    clear(app).append(h("p", {}, "Couldn't load the questions. ", String(err.message)), h("button", { class: "btn", onclick: landing }, "Back"));
+    return;
+  }
+  if (sections.some((s) => s.bench === "humaneval")) warmPython().catch(() => {});
+  runActive = true;
+  document.title = opp ? `vs ${opp.name} · Meatbench` : "Eval in progress · Meatbench";
+
+  const total = sections.reduce((s, sec) => s + sec.items.length, 0);
+  const r = {};
+  let seconds = 0;
+  let done = 0;
+  let combo = 0, bestCombo = 0;
+
+  let tick = null;
+  const comboEl = h("span", { class: "combo", "aria-live": "polite" });
+  const onVerdict = ({ detail }) => {
+    if (detail.result === "ok") {
+      combo++;
+      bestCombo = Math.max(bestCombo, combo);
+      if (combo >= 2) {
+        comboEl.textContent = `streak ×${combo}`;
+        comboEl.classList.add("on");
+        setTimeout(() => sfx.combo(combo), 160);
+      }
+    } else if (detail.result === "bad" || detail.result === "skip") {
+      if (combo >= 3) floatText(comboEl, "streak lost", "down");
+      combo = 0;
+      comboEl.classList.remove("on");
+    }
+  };
+  document.addEventListener("mb:verdict", onVerdict);
+  abortRun = () => { runActive = false; clearInterval(tick); document.removeEventListener("mb:verdict", onVerdict); };
+
+  const strip = h("div", { class: "strip", "aria-hidden": "true" },
+    sections.map((sec) => h("div", { class: "strip-group" }, sec.items.map(() => h("span", { class: "seg" })))));
+  const segs = [...strip.querySelectorAll(".seg")];
+  const roundLabel = h("span", { class: "round-label" });
+  const clock = h("span", { class: "clock muted" });
+  const count = h("span", { class: "muted" });
+  const hud = h("div", { class: "hud" }, h("div", { class: "hud-top" }, roundLabel, h("span", { class: "hud-right" }, comboEl, clock, count)), strip);
+  const ladderSlot = h("div", { class: "ladder-slot" });
+  const body = h("div", { class: "q-card" });
+  clear(app).append(h("div", { class: "run" }, hud, ladderSlot, body));
+
+  const startClock = () => {
+    const t0 = Date.now();
+    clock.textContent = "0s";
+    clearInterval(tick);
+    tick = setInterval(() => {
+      if (!clock.isConnected) return clearInterval(tick);
+      clock.textContent = fmtDuration((Date.now() - t0) / 1000);
+    }, 1000);
+  };
+
+  for (let s = 0; s < sections.length; s++) {
+    const sec = sections[s];
+    const meta = scores.benchmarks[sec.bench];
+    const ladder = ladderHud(sec.bench, opp);
+    r[sec.bench] = [];
+    clearInterval(tick);
+    clock.textContent = "";
+    count.textContent = "";
+    roundLabel.textContent = `Round ${s + 1} / ${sections.length}`;
+    clear(ladderSlot);
+    const shown = ladderPreview(ladder.entries);
+    const sota = shown[0];
+
+    await new Promise((resolve) => {
+      sfx.whoosh();
+      clear(body).append(
+        h("div", { class: "round-intro" },
+          h("p", { class: "kicker" }, `Round ${s + 1} of ${sections.length}`),
+          h("h2", {}, meta.category),
+          h("p", { class: "round-bench" }, `${meta.name} · ${sec.items.length} ${sec.items.length === 1 ? "item" : "items"}`),
+          h("p", {}, meta.blurb),
+          opp ? h("p", { class: "vs-callout" }, h("strong", {}, opp.name), ` scored ${opp.scores[sec.bench].score}% here${opp.scores[sec.bench].estimate ? " (our estimate)" : ""}. Beat it.`) : null,
+          h("div", { class: "round-ladder" },
+            h("p", { class: "muted small" }, `Models that already took this test (${ladder.entries.length} on file):`),
+            h("ol", {}, shown.map((e) =>
+              h("li", { class: e === sota ? "sota" : "" },
+                h("span", {}, e.model, e.estimate ? h("span", { class: "est" }, " est.") : null, e === sota ? h("span", { class: "sota-tag" }, "SOTA") : null),
+                h("span", { class: "muted" }, `${e.score}% · ${fmtMonth(e.released)}`)))),
+          ),
+          h("p", { class: "round-quip muted small" }, ROUND_QUIPS[(s + sec.items.length) % ROUND_QUIPS.length]),
+          h("button", { class: "btn primary big", onclick: () => { sfx.click(); resolve(); } }, "Begin eval →"),
+        ),
+      );
+      body.querySelector("button.big").focus();
+    });
+    ladderSlot.append(ladder.el);
+
+    for (let i = 0; i < sec.items.length; i++) {
+      roundLabel.textContent = `Round ${s + 1} · ${meta.category}`;
+      count.textContent = `${i + 1}/${sec.items.length}`;
+      segs[done].classList.add("current");
+      startClock();
+      const res = await new Promise((resolve) => RENDER[sec.bench](body, sec.items[i], resolve));
+      const score = Math.round(res.score * 100) / 100;
+      r[sec.bench].push(score);
+      seconds += res.seconds;
+      segs[done].classList.remove("current");
+      segs[done].classList.add(score >= 1 ? "ok" : score <= 0 ? "bad" : "part");
+      done++;
+      ladder.update(r[sec.bench]);
+      window.scrollTo({ top: 0 });
+    }
+  }
+  clearInterval(tick);
+  document.removeEventListener("mb:verdict", onVerdict);
+  runActive = false;
+
+  const run = { v: 3, m: mode, r, t: Math.round(seconds), c: bestCombo };
+  if (opp) run.vs = opp.name;
+  let streak = 0;
+  if (mode === "daily") {
+    run.d = todayUTC();
+    const hist = store.get(HISTORY_KEY, {});
+    if (!hist[run.d]) hist[run.d] = run; // first attempt of the day counts
+    store.set(HISTORY_KEY, hist);
+    streak = streakFrom(hist, run.d);
+  }
+  showResults(run, { streak, animate: true });
+}
+
+function showResults(run, { shared = false, streak = 0, animate = false } = {}) {
+  // history.state survives a reload but not a copied link, so a refresh of your own result isn't "shared".
+  history.replaceState(shared ? null : { own: true, streak }, "", `${location.pathname}#r=${encodeRun(run)}`);
+  renderResults(app, scores, run, {
+    shared, streak, animate, onRestart: landing,
+    onFight: (name) => { const opp = opponents(scores).get(name); if (opp) { store.set(VS_KEY, name); play("vs", [], opp); } },
+  });
+  window.scrollTo({ top: 0 });
+}
+
+/* ---------- boot ---------- */
+
+function setupSoundToggle() {
+  const btn = document.getElementById("sound");
+  const draw = () => {
+    btn.textContent = isSoundOn() ? "🔊" : "🔇";
+    btn.setAttribute("aria-pressed", String(isSoundOn()));
+    btn.title = isSoundOn() ? "Sound on (click to mute)" : "Sound off (click to unmute)";
+  };
+  btn.addEventListener("click", () => { setSound(!isSoundOn()); draw(); });
+  draw();
+}
+
+const THEMES = ["auto", "light", "dark"];
+function setupThemeToggle() {
+  const btn = document.getElementById("theme");
+  const icon = { auto: "◐", light: "☀", dark: "☾" };
+  const draw = () => {
+    const t = store.get(THEME_KEY, "auto");
+    if (t === "auto") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = t;
+    btn.textContent = icon[t];
+    btn.title = `Theme: ${t} (click to change)`;
+    btn.setAttribute("aria-label", `Theme: ${t}`);
+  };
+  btn.addEventListener("click", () => {
+    const t = store.get(THEME_KEY, "auto");
+    store.set(THEME_KEY, THEMES[(THEMES.indexOf(t) + 1) % THEMES.length]);
+    sfx.click();
+    draw();
+  });
+  draw();
+}
+
+async function boot() {
+  setupThemeToggle();
+  setupSoundToggle();
+  try {
+    scores = await getJSON("data/scores.json");
+  } catch (err) {
+    clear(app).append(h("p", {}, "Couldn't load model scores: ", String(err.message)));
+    return;
+  }
+  const m = location.hash.match(/^#r=([\w-]+)/);
+  const run = m && decodeRun(m[1]);
+  if (run) showResults(run, history.state?.own ? { streak: history.state.streak ?? 0 } : { shared: true, animate: true });
+  else landing();
+}
+
+document.getElementById("home").addEventListener("click", (e) => {
+  e.preventDefault();
+  if (!confirmLeave()) return;
+  abortRun();
+  landing();
+});
+boot();

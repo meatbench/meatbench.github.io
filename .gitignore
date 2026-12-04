@@ -1,0 +1,8 @@
+﻿# local-only: launch video and preview tooling (see promo/README.md), tool config, notes, the original v1 plan
+promo/
+.claude/
+vid-inspo.md
+DESIGN.md
+
+__pycache__/
+*.pyc

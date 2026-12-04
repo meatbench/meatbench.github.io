@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 6 512 512" width="512" height="512">
+  <title>Meatbench</title>
+  <defs>
+    <linearGradient id="meat" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f2654e"/>
+      <stop offset="1" stop-color="#b82f27"/>
+    </linearGradient>
+    <path id="cut" d="M120 172 C170 102 300 92 380 122 C452 148 470 232 440 302 C420 370 360 398 300 386 C262 378 232 420 172 406 C112 392 70 342 72 290 C66 236 86 202 120 172 Z"/>
+  </defs>
+  <!-- thickness -->
+  <g transform="translate(0 26)">
+    <use href="#cut" fill="#7a1e19" stroke="#cdb497" stroke-width="26" stroke-linejoin="round"/>
+  </g>
+  <!-- top face -->
+  <use href="#cut" fill="url(#meat)" stroke="#f6ecdc" stroke-width="26" stroke-linejoin="round"/>
+  <!-- marbling that is also a rising benchmark line -->
+  <path d="M138 330 L192 298 L232 318 L284 252 L318 268 L342 222" fill="none" stroke="#f6ecdc" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- the bone, doubling as the latest data point -->
+  <circle cx="368" cy="190" r="30" fill="#f7cdb8" stroke="#f6ecdc" stroke-width="18"/>
+</svg>
