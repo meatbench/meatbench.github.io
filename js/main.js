@@ -24,7 +24,7 @@ const RENDER = {
 
 const CORE = ["gsm8k", "bbh", "arc1"];
 const TRACKS = {
-  trivia: { bench: "simpleqa", icon: "QA", label: "Trivia", desc: "Obscure facts. The models hallucinate here. So will you." },
+  trivia: { bench: "simpleqa", icon: "QA", label: "Trivia", desc: "Brutally obscure facts. When the match is unclear you grade yourself, honestly. The models hallucinate here. So will you." },
   writer: { bench: "ifeval", icon: "IF", label: "Writing", desc: "Follow instructions to the letter. Allegedly your thing." },
   dev: { bench: "humaneval", icon: "PY", label: "Coding", desc: "Python in your browser. No Copilot. Raw dogging it." },
   hard: { bench: "arc2", icon: "A2", label: "Hard puzzles", desc: "The last human moat. Was." },
@@ -53,6 +53,7 @@ const store = {
 };
 const HISTORY_KEY = "meatbench:daily";
 const TRACKS_KEY = "meatbench:tracks";
+const LAUNCH_VIDEO = "https://youtube.com/shorts/6a_UQ5EIcw0"; // plain link, nothing embedded
 const THEME_KEY = "meatbench:theme";
 const VS_KEY = "meatbench:vs";
 
@@ -218,7 +219,7 @@ function landing() {
   const dailyStreak = streakFrom(hist, playedToday ? today : yesterday.toISOString().slice(0, 10));
   const dayLabel = new Date(`${today}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
   const streakNote = dailyStreak > 0 ? `🔥 ${dailyStreak}-day streak${playedToday ? "" : ". Keep it going"}. ` : "";
-  let tracks = store.get(TRACKS_KEY, ["trivia"]).filter((t) => TRACKS[t]);
+  let tracks = store.get(TRACKS_KEY, []).filter((t) => TRACKS[t]); // trivia is opt-in: it's brutal and partly self-graded
 
   const modes = h("div", { class: "modes" });
   const heroTime = h("span", { class: "hero-cta-time" });
@@ -262,10 +263,11 @@ function landing() {
 
   drawModes();
   let picker;
-  const cta = h("div", { class: "hero-cta" },
+  const cta = h("div", { class: "hero-cta-wrap" }, h("div", { class: "hero-cta" },
     h("button", { class: "btn primary big", onclick: () => { sfx.click(); play("quick", tracks); } }, "Start a Quick run →"),
     h("span", { class: "hero-cta-note" }, heroTime, " · or ",
-      h("button", { class: "linklike", onclick: () => picker.scrollIntoView({ behavior: "smooth", block: "start" }) }, "pick your own sides ↓")));
+      h("button", { class: "linklike", onclick: () => picker.scrollIntoView({ behavior: "smooth", block: "start" }) }, "pick your own sides ↓"))),
+    h("a", { class: "hero-video", href: LAUNCH_VIDEO, target: "_blank", rel: "noopener noreferrer" }, "▶ Watch the 50-second launch video ↗"));
   clear(app).append(
     meatHero(cta),
     picker = h("section", { class: "picker" },
@@ -381,8 +383,11 @@ async function play(mode, tracks, opp = null) {
   let combo = 0, bestCombo = 0;
 
   let tick = null;
+  let live = null; // the current round's ladder, so a verdict can move it straight away
   const comboEl = h("span", { class: "combo", "aria-live": "polite" });
   const onVerdict = ({ detail }) => {
+    // provisional: a full right/wrong now; the item's exact score (partial credit) lands when you move on
+    if (live && ["ok", "bad", "skip"].includes(detail.result)) live.ladder.update([...r[live.bench], detail.result === "ok" ? 1 : 0]);
     if (detail.result === "ok") {
       combo++;
       bestCombo = Math.max(bestCombo, combo);
@@ -481,6 +486,7 @@ async function play(mode, tracks, opp = null) {
       btn.focus();
     });
     ladderSlot.append(ladder.el);
+    live = { ladder, bench: sec.bench };
 
     for (let i = 0; i < sec.items.length; i++) {
       roundLabel.textContent = `Round ${s + 1} · ${meta.category}`;

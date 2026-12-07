@@ -86,6 +86,7 @@ export function renderBbh(root, item, onDone) {
     if (done) return;
     done = true;
     clearTimeout(lockTimer);
+    lockHint.textContent = ""; // judged: nothing left to lock in or undo
     if (onKey) document.removeEventListener("keydown", onKey);
     const seconds = at ?? elapsed(); // a lock-in pause doesn't count against you
     const ok = given !== null && gradeBbh(item.task, given, answerKey);

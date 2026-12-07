@@ -15,6 +15,12 @@ Meatbench gives you real items from public AI benchmarks, grades your answers th
 
 It runs entirely in your browser. No account, no cookies, no tracking.
 
+<p align="center">
+  <img src="img/hero.jpg" width="32%" alt="The start page: When did AI pass you?">
+  <img src="img/question.jpg" width="32%" alt="A logic question from BIG-Bench Hard, with the model ladder above it">
+  <img src="img/result.jpg" width="32%" alt="A result: the release era you match, and the deli receipt">
+</p>
+
 ## The benchmarks
 
 | Category | Benchmark | Graded by |

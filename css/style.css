@@ -419,9 +419,10 @@ textarea.prose { font: 1rem/1.55 var(--font); }
           mask: linear-gradient(#000 0 0) top / 100% calc(100% - 10px) no-repeat,
                 conic-gradient(from -45deg at bottom, #000 90deg, transparent 0) bottom / 20px 10px repeat-x;
 }
-/* visible by default; .printing plays the print-in over it (lines after --i x 85 ms, then the stamp) */
-.receipt.printing > :not(.stamp) { animation: print-line 0.15s ease-out calc(var(--i, 0) * 85ms) backwards; }
-@keyframes print-line { from { opacity: 0; transform: translateY(-3px); } }
+/* The whole receipt is readable from the first frame. .printing only darkens the ink line by line
+   (after --i x 85 ms) and then slams the stamp, which starts faint rather than hidden. */
+.receipt.printing > :not(.stamp) { animation: print-line 0.25s ease-out calc(var(--i, 0) * 85ms) backwards; }
+@keyframes print-line { from { opacity: 0.5; } }
 .r-head { text-align: center; color: #7a6656; font-size: 0.8rem; }
 .r-logo { font: 800 1.35rem var(--font); color: #2a1d17; letter-spacing: -0.01em; }
 .r-meta { display: flex; justify-content: space-between; color: #7a6656; font-size: 0.78rem; margin-top: 8px; }
@@ -455,7 +456,8 @@ textarea.prose { font: 1rem/1.55 var(--font); }
 .stamp.select { --stamp: #285aa0; }
 .stamp.ground { --stamp: #6e503c; }
 .receipt > .stamp { opacity: 0.92; transform: rotate(-9deg); }
-.receipt.printing > .stamp { animation: stamp-slam 0.3s cubic-bezier(.3,1.5,.5,1) var(--stamp-at, 0ms) backwards; }
+.receipt.printing > .stamp { animation: stamp-print 0.3s cubic-bezier(.3,1.5,.5,1) var(--stamp-at, 0ms) backwards; }
+@keyframes stamp-print { from { transform: rotate(-12deg) scale(1.5); opacity: 0.3; } }
 @keyframes stamp-slam { from { transform: rotate(-12deg) scale(2.2); opacity: 0; } }
 
 /* ---------- results ---------- */
@@ -603,6 +605,10 @@ details.sources { overflow-x: auto; max-width: 100%; }
 .hero-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 18px 0 6px; }
 .hero-cta-note { font: 0.85rem var(--mono); color: #f6ecdc; background: rgba(11, 7, 6, 0.85); padding: 6px 10px; border-radius: 4px; }
 .hero-cta-note .linklike { font-family: var(--mono); color: #ffb347; }
+.hero-cta-wrap { margin: 18px 0 6px; }
+.hero-cta-wrap .hero-cta { margin: 0 0 10px; }
+.hero-video { display: inline-block; font: 600 0.85rem var(--mono); color: #f6ecdc; background: rgba(11, 7, 6, 0.85); padding: 6px 10px; border-radius: 4px; text-decoration: none; }
+.hero-video:hover { color: #ffb347; text-decoration: underline; }
 
 /* ---------- run header: quit + live versus ---------- */
 .hud-quit { padding: 4px 10px; font-size: 0.8rem; }
