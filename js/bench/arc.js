@@ -215,7 +215,7 @@ export function renderArc(root, task, onDone) {
       controls.classList.add("locked");
       const last = t === tests.length - 1;
       reveal.append(
-        ok ? null : h("div", { class: "pair-grids" }, h("span", { class: "pair-label" }, "Correct output:"), gridView(test.output, 200)),
+        ok ? "" : h("div", { class: "pair-grids" }, h("span", { class: "pair-label" }, "Correct output:"), gridView(test.output, 200)), // "" not null: native append prints null as text
         h("button", {
           class: "btn primary next",
           onclick: () => {

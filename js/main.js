@@ -382,6 +382,8 @@ async function play(mode, tracks, opp = null) {
       if (combo >= 3) floatText(comboEl, "streak lost", "down");
       combo = 0;
       comboEl.classList.remove("on");
+      // once it has faded out, drop the old count too, so screen readers don't keep reading "streak ×8"
+      setTimeout(() => { if (!comboEl.classList.contains("on")) comboEl.textContent = ""; }, 250);
     }
   };
   document.addEventListener("mb:verdict", onVerdict);
