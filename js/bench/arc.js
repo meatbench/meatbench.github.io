@@ -52,9 +52,12 @@ export function renderArc(root, task, onDone) {
       ),
     ),
   );
+  // on phones the examples are a sideways strip (see .arc-examples), so say there's more to swipe to
+  const swipeHint = task.train.length > 1 ? h("p", { class: "swipe-hint muted small" }, `${task.train.length} examples · swipe for more →`) : "";
   const testArea = h("div", { class: "arc-test" });
   clear(root).append(
     h("p", { class: "question" }, "Work out the rule from the examples, then paint the output for the test input."),
+    swipeHint,
     examples,
     testArea,
   );

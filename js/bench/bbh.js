@@ -82,11 +82,12 @@ export function renderBbh(root, item, onDone) {
   let done = false;
   let onKey = null;
 
-  function finish(given) {
+  function finish(given, at) {
     if (done) return;
     done = true;
+    clearTimeout(lockTimer);
     if (onKey) document.removeEventListener("keydown", onKey);
-    const seconds = elapsed();
+    const seconds = at ?? elapsed(); // a lock-in pause doesn't count against you
     const ok = given !== null && gradeBbh(item.task, given, answerKey);
     root.querySelectorAll("button.opt, .answer-row button, .answer-row input").forEach((b) => (b.disabled = true));
     root.querySelectorAll("button.opt").forEach((b) => {
@@ -106,19 +107,44 @@ export function renderBbh(root, item, onDone) {
     announce(ok ? "ok" : given === null ? "skip" : "bad", feedback.querySelector(".verdict"));
   }
 
+  // Picking an option locks it in after a short beat: pick another to switch, the same one again to lock now, Esc to undo.
+  const LOCK_MS = 700;
+  let lockTimer = null, pending = null;
+  const lockHint = h("p", { class: "lock-hint muted small", "aria-live": "polite" });
+  const markPending = () => root.querySelectorAll("button.opt").forEach((b) => b.classList.toggle("pending", b.dataset.key === pending));
+  const choose = (key) => {
+    if (done) return;
+    clearTimeout(lockTimer);
+    if (pending === key) return finish(key);
+    pending = key;
+    const at = elapsed();
+    markPending();
+    lockHint.textContent = "Locking in… tap another to switch, Esc to undo.";
+    lockTimer = setTimeout(() => { if (root.isConnected) finish(key, at); }, LOCK_MS);
+  };
+  const unchoose = () => {
+    if (done || pending === null) return;
+    clearTimeout(lockTimer);
+    pending = null;
+    markPending();
+    lockHint.textContent = "Undone. Take your time.";
+  };
+
   let answerUi;
   if (options) {
     answerUi = h("div", { class: "options" },
       options.map((o, i) =>
-        h("button", { class: "opt", type: "button", "data-key": o.key, onclick: () => finish(o.key) },
+        h("button", { class: "opt", type: "button", "data-key": o.key, onclick: () => choose(o.key) },
           h("kbd", {}, o.tag ?? String(i + 1)), h("span", {}, o.label))),
+      lockHint,
       h("button", { class: "btn ghost skip", type: "button", onclick: () => finish(null) }, "Skip"),
     );
     onKey = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, textarea")) return;
+      if (e.key === "Escape") { unchoose(); return; }
       const k = e.key.toUpperCase();
       const hit = options.find((o, i) => (o.tag && o.tag === k) || (!o.tag && String(i + 1) === k));
-      if (hit) { e.preventDefault(); finish(hit.key); }
+      if (hit) { e.preventDefault(); choose(hit.key); }
     };
     document.addEventListener("keydown", onKey);
   } else {

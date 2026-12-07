@@ -160,6 +160,13 @@ function versus(rows, opp) {
   return { opp, cats, w, l, d: cats.length - w - l };
 }
 
+/** The head-to-head so far during a Versus run (completed categories in r), scored exactly like the result screen. */
+export function liveVersus(scoresData, r, opp) {
+  const rows = BENCH_ORDER.filter((b) => r[b]?.length && scoresData.benchmarks[b])
+    .map((b) => ({ bench: b, meta: scoresData.benchmarks[b], values: r[b], pl: placement(scoresData, b, r[b]) }));
+  return versus(rows, opp);
+}
+
 /** The head-to-head for a run, if it was one. */
 function versusFor(rows, run) {
   const opp = typeof run.vs === "string" && currentScores ? opponents(currentScores).get(run.vs) : null;
@@ -408,20 +415,26 @@ function receipt(rows, run, g) {
   return { el: h("div", { class: "receipt-wrap" }, h("div", { class: "receipt" }, lines, stamp, foot)), lines: [...lines], foot, stamp };
 }
 
-async function printReceipt({ el, lines, foot, stamp }, g, animate) {
-  if (!animate || reducedMotion()) {
-    [...lines, foot, stamp].forEach((l) => l.classList.add("shown"));
-    return;
-  }
-  lines = [...lines, foot];
-  for (const l of lines) {
-    await new Promise((r) => setTimeout(r, 85));
-    if (!l.isConnected) return;
-    l.classList.add("shown");
+/**
+ * The receipt is in the page, fully visible, from the start. Printing it is a CSS animation over it
+ * (each line fades in after --i x 85 ms, then the stamp slams), so a slow or background tab never
+ * shows a blank receipt. The sounds follow the same clock.
+ */
+async function printReceipt({ el, lines, foot }, g, animate) {
+  if (!animate || reducedMotion()) return;
+  const paper = el.querySelector(".receipt"), all = [...lines, foot];
+  all.forEach((l, i) => l.style.setProperty("--i", i));
+  paper.style.setProperty("--stamp-at", `${all.length * 85 + 350}ms`);
+  paper.classList.add("printing");
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (let i = 0; i < all.length; i++) {
+    await wait(85);
+    if (!el.isConnected) return;
     sfx.print();
   }
-  await new Promise((r) => setTimeout(r, 350));
-  stamp.classList.add("shown", "slam");
+  await wait(350);
+  if (!el.isConnected) return;
+  const stamp = paper.querySelector(".stamp");
   sfx.stamp();
   setTimeout(() => {
     shake(el);
@@ -547,7 +560,7 @@ function shareUrl(run, vs, om) {
   return `${new URL(page, new URL(".", location.href)).href}#r=${encodeRun(run)}`;
 }
 
-function shareText(rows, run, url) {
+function shareText(rows, run, url, short = false) {
   const g = grade(rows);
   const vs = versusFor(rows, run);
   const head = vs ? `🥩 Meatbench · Me ${vs.w}–${vs.l} ${vs.opp.name}` : run.d ? `🥩 Meatbench #${dailyNumber(run.d)} · ${g.name}` : `🥩 Meatbench · ${g.name}`;
@@ -555,7 +568,8 @@ function shareText(rows, run, url) {
   const lines = rows.map(({ meta, pl, values }) =>
     `${meta.category.padEnd(pad)} ${values.map(emoji).join("")}  ≈ ${matchLabel(closestModel(pl))}`);
   const om = overallMatch(rows);
-  return [head, om ? `Overall I'm ${tierPhrase(om.tier)} (closest: ${om.name}).` : null, ...lines, url].filter(Boolean).join("\n");
+  const overall = om ? `Overall I'm ${tierPhrase(om.tier)} (closest: ${om.name}).` : null;
+  return (short ? [head, overall, url] : [head, overall, ...lines, url]).filter(Boolean).join("\n"); // short: for posting
 }
 
 /* ---------- jokes ---------- */
@@ -589,19 +603,43 @@ export function renderResults(root, scoresData, run, { shared = false, onRestart
     try { await navigator.clipboard.writeText(shareText(rows, run, url)); say("Copied!"); sfx.click(); }
     catch { say("Couldn't copy. Select the link manually."); }
   };
+  // the receipt as a PNG, drawn once and reused (sharing needs it ready the moment you tap)
+  let cardBlob = null;
+  const card = () => (cardBlob ??= drawCard(rows, run).then((c) => new Promise((res) => c.toBlob(res, "image/png"))));
+  const download = (blob) => h("a", { href: URL.createObjectURL(blob), download: "meatbench.png" }).click();
   const copyImage = async () => {
-    const canvas = await drawCard(rows, run);
-    const blob = await new Promise((res) => canvas.toBlob(res, "image/png"));
+    const blob = await card();
     try {
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
       say("Receipt copied as image!");
     } catch {
-      const a = h("a", { href: URL.createObjectURL(blob), download: "meatbench.png" });
-      a.click();
+      download(blob);
       say("Receipt downloaded.");
     }
     sfx.print();
   };
+  const saveImage = async () => { download(await card()); say("Receipt saved."); sfx.print(); };
+  // The device's own share sheet: the receipt image plus the text, or text and link where files can't be shared.
+  const canShare = typeof navigator.share === "function";
+  if (canShare) card();
+  const nativeShare = async () => {
+    const text = shareText(rows, run, url, true);
+    try {
+      const file = new File([await card()], "meatbench.png", { type: "image/png" });
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], text });
+      else await navigator.share({ text: text.replace(url, "").trim(), url });
+    } catch (err) { if (err?.name !== "AbortError") say("Couldn't open sharing. Try Copy text + link."); }
+  };
+  // Plain links to each site's own "new post" page: no scripts, nothing loads until you click one.
+  const postText = shareText(rows, run, url, true), postTitle = postText.replace(url, "").trim().replace(/\n/g, " "), enc = encodeURIComponent;
+  const POST_TO = [
+    ["X", `https://x.com/intent/post?text=${enc(postText)}`],
+    ["Bluesky", `https://bsky.app/intent/compose?text=${enc(postText)}`],
+    ["Threads", `https://www.threads.net/intent/post?text=${enc(postText)}`],
+    ["Reddit", `https://www.reddit.com/submit?url=${enc(url)}&title=${enc(postTitle)}`],
+    ["WhatsApp", `https://wa.me/?text=${enc(postText)}`],
+    ["Telegram", `https://t.me/share/url?url=${enc(url)}&text=${enc(postTitle)}`],
+  ];
 
   const g = grade(rows);
   const hl = headline(rows);
@@ -645,8 +683,12 @@ export function renderResults(root, scoresData, run, { shared = false, onRestart
           h("div", { class: "share-row" },
             h("button", { class: "btn primary", onclick: copyImage }, "📸 Copy receipt"),
             h("button", { class: "btn", onclick: copyText }, "📋 Copy text + link"),
+            h("button", { class: "btn", onclick: saveImage }, "⬇ Save image"),
+            canShare ? h("button", { class: "btn", onclick: nativeShare }, "📤 Share…") : null,
             h("button", { class: "btn ghost", onclick: onRestart }, shared ? "Take it yourself →" : "Play again"),
           ),
+          shared ? null : h("p", { class: "share-to" }, h("span", { class: "muted small" }, "Post it on"),
+            POST_TO.map(([name, href]) => h("a", { href, target: "_blank", rel: "noopener noreferrer", title: `Opens ${name} in a new tab` }, `${name} ↗`))),
           fightCta(),
           toast,
         ),

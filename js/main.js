@@ -7,7 +7,7 @@ import { renderBbh } from "./bench/bbh.js";
 import { renderSimpleQa } from "./bench/simpleqa.js";
 import { renderHumanEval, warmPython } from "./bench/humaneval.js";
 import { renderWriter } from "./bench/writer.js";
-import { renderResults, decodeRun, encodeRun, BENCH_ORDER, opponents } from "./results.js";
+import { renderResults, decodeRun, encodeRun, BENCH_ORDER, opponents, liveVersus } from "./results.js";
 import { sfx, isSoundOn, setSound, floatText } from "./fx.js";
 
 const app = document.getElementById("app");
@@ -141,7 +141,7 @@ const NET_SVG = `<svg viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid slice
 <g fill="#f6ecdc" font-family="Plex Mono, monospace" font-size="9"><text x="126" y="324">w=0.38</text><text x="266" y="204">w=-1.2</text><text x="546" y="184">w=0.03</text><text x="696" y="144">w=0.91</text><text x="906" y="254">w=0.47</text><text x="406" y="254">b=-0.6</text></g></svg>`;
 
 /** The landing hero: a slab of (illustrated) meat, the question, HUMAN-1's model card, and a 56k modem downloading a steak. */
-function meatHero() {
+function meatHero(cta) {
   const wave = Array.from({ length: 401 }, (_, i) => `${i ? "L" : "M"}${i * 2} ${(23 + Math.sin(i * 0.55) * 14 * Math.sin(i * 0.0314 + 0.4)).toFixed(1)}`).join(" ");
   const termLines = ["> ATDT 430762*", "RING · ANSWER TONE 2100 Hz", "HANDSHAKE  HUMAN-1 <-> MEATBENCH"];
   const sticker = (big, small, top) => h("li", { class: "sticker" }, top ? h("span", { class: "sticker-top" }, top) : null, h("b", {}, big), small ? h("small", {}, small) : null);
@@ -154,6 +154,7 @@ function meatHero() {
           h("span", { class: "ransom", "aria-hidden": "true" }, ["P", "a", "S", "s"].map((c, i) => h("span", { class: `r${i + 1}` }, c))),
           h("span", { class: "sr-only" }, "pass"), " you?"),
         h("p", { class: "hero-lede" }, "Real items from the benchmarks AI labs brag about. Same questions, same grading, no tools. Find out which month you became obsolete."),
+        cta,
         h("ul", { class: "stickers", "aria-label": "Human-1 model card" },
           sticker("86 billion neurons", "(give or take)", "HUMAN-1 · MODEL CARD"),
           sticker("Runs on 20 watts", "(plus snacks)"),
@@ -212,18 +213,25 @@ function landing() {
   const today = todayUTC();
   const hist = store.get(HISTORY_KEY, {});
   const playedToday = hist[today];
+  const yesterday = new Date(`${today}T00:00:00Z`);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  const dailyStreak = streakFrom(hist, playedToday ? today : yesterday.toISOString().slice(0, 10));
+  const dayLabel = new Date(`${today}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  const streakNote = dailyStreak > 0 ? `🔥 ${dailyStreak}-day streak${playedToday ? "" : ". Keep it going"}. ` : "";
   let tracks = store.get(TRACKS_KEY, ["trivia"]).filter((t) => TRACKS[t]);
 
   const modes = h("div", { class: "modes" });
+  const heroTime = h("span", { class: "hero-cta-time" });
   const drawModes = () => {
+    heroTime.textContent = estimate("quick", tracks);
     clear(modes);
     for (const key of ["quick", "full", "daily"]) {
       const isDaily = key === "daily";
       const benches = benchesFor(key, tracks);
       const desc = isDaily && playedToday
-        ? "Served. Tap to see your receipt."
+        ? `${streakNote}Served. Tap to see your receipt.`
         : isDaily
-          ? "Same questions for everyone today. Compare losses with friends."
+          ? `${streakNote}Same questions for everyone today. Compare losses with friends.`
           : benches.map((b) => `${MODES[key].counts[b]} ${scores.benchmarks[b].category.toLowerCase()}`).join(" · ");
       modes.append(h("button", {
         class: "ticket" + (isDaily ? " daily" : ""),
@@ -231,7 +239,7 @@ function landing() {
       },
         h("span", { class: "ticket-tag" }, MODES[key].tag),
         h("span", { class: "ticket-title" }, isDaily ? `Daily #${dailyNumber(today)}` : MODES[key].label, isDaily && playedToday ? " ✓" : ""),
-        h("span", { class: "ticket-time" }, estimate(key, tracks)),
+        h("span", { class: "ticket-time" }, isDaily ? `${dayLabel} · ${estimate(key, tracks)}` : estimate(key, tracks)),
         h("span", { class: "ticket-desc" }, desc),
       ));
     }
@@ -253,9 +261,14 @@ function landing() {
     }));
 
   drawModes();
+  let picker;
+  const cta = h("div", { class: "hero-cta" },
+    h("button", { class: "btn primary big", onclick: () => { sfx.click(); play("quick", tracks); } }, "Start a Quick run →"),
+    h("span", { class: "hero-cta-note" }, heroTime, " · or ",
+      h("button", { class: "linklike", onclick: () => picker.scrollIntoView({ behavior: "smooth", block: "start" }) }, "pick your own sides ↓")));
   clear(app).append(
-    meatHero(),
-    h("section", { class: "picker" },
+    meatHero(cta),
+    picker = h("section", { class: "picker" },
       h("h2", { class: "step" }, h("span", { class: "step-no" }, "1"), "Pick your sides"),
       h("p", { class: "muted small" }, "Math, Logic and Puzzles come with every order. Add more ways to lose:"),
       chips,
@@ -395,10 +408,22 @@ async function play(mode, tracks, opp = null) {
   const roundLabel = h("span", { class: "round-label" });
   const clock = h("span", { class: "clock muted" });
   const count = h("span", { class: "muted" });
-  const hud = h("div", { class: "hud" }, h("div", { class: "hud-top" }, roundLabel, h("span", { class: "hud-right" }, comboEl, clock, count)), strip);
+  const quit = h("button", { class: "btn ghost small hud-quit", type: "button", title: "Leave this run", onclick: () => { if (!confirmLeave()) return; abortRun(); landing(); } }, "Quit");
+  // Versus: the score so far, per finished category, scored exactly like the result screen
+  const vsBoard = opp ? h("div", { class: "hud-vs", "aria-live": "polite" }) : null;
+  const drawVs = () => {
+    if (!vsBoard) return;
+    const v = liveVersus(scores, r, opp);
+    clear(vsBoard).append(
+      h("strong", {}, `You ${v.w}–${v.l}${v.d ? `–${v.d}` : ""} ${opp.name}`),
+      ...(v.cats.length ? v.cats.map((c) => h("span", { class: `vs-cat ${c.result}` }, `${c.meta.category} ${Math.round(c.you)}% vs ${c.them.score}%`))
+        : [h("span", { class: "muted" }, "Most categories wins.")])); // spread: native append would print an array as text
+  };
+  const hud = h("div", { class: "hud" }, h("div", { class: "hud-top" }, roundLabel, h("span", { class: "hud-right" }, comboEl, clock, count, quit)), vsBoard, strip);
   const ladderSlot = h("div", { class: "ladder-slot" });
   const body = h("div", { class: "q-card" });
   clear(app).append(h("div", { class: "run" }, hud, ladderSlot, body));
+  drawVs();
 
   const startClock = () => {
     const t0 = Date.now();
@@ -440,10 +465,20 @@ async function play(mode, tracks, opp = null) {
                 h("span", { class: "muted" }, `${e.score}% · ${fmtMonth(e.released)}`)))),
           ),
           h("p", { class: "round-quip muted small" }, ROUND_QUIPS[(s + sec.items.length) % ROUND_QUIPS.length]),
-          h("button", { class: "btn primary big", onclick: () => { sfx.click(); resolve(); } }, "Begin eval →"),
+          h("button", { class: "btn primary big", onclick: () => go() }, "Begin eval →"),
         ),
       );
-      body.querySelector("button.big").focus();
+      const btn = body.querySelector("button.big");
+      let left = 6, timer = null;
+      const go = () => { clearInterval(timer); sfx.click(); resolve(); };
+      if (s > 0) { // the first round waits for you; later ones start by themselves (the ladder stays in the HUD)
+        btn.textContent = `Begin eval → ${left}`;
+        timer = setInterval(() => {
+          if (!runActive || !btn.isConnected) return clearInterval(timer);
+          if (--left <= 0) go(); else btn.textContent = `Begin eval → ${left}`;
+        }, 1000);
+      }
+      btn.focus();
     });
     ladderSlot.append(ladder.el);
 
@@ -462,6 +497,7 @@ async function play(mode, tracks, opp = null) {
       ladder.update(r[sec.bench]);
       window.scrollTo({ top: 0 });
     }
+    drawVs();
   }
   clearInterval(tick);
   document.removeEventListener("mb:verdict", onVerdict);

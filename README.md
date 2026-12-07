@@ -5,7 +5,8 @@
 <p align="center">
   <b>When did AI pass you?</b><br>
   Evals for biological language models.<br><br>
-  <a href="https://meatbench.github.io"><b>Play at meatbench.github.io</b></a>
+  <a href="https://meatbench.github.io"><b>Play at meatbench.github.io</b></a><br>
+  <a href="https://youtube.com/shorts/6a_UQ5EIcw0">Watch the 50-second launch video</a>
 </p>
 
 ---
