@@ -1,0 +1,180 @@
+{
+  "about": "Language-model 'memory' over time, for the context-window mini-game (js/ctx.js). tokens = how many previous units the model conditions on. Old models count words, newer ones count subword (BPE) tokens; the game's human test counts words too. 'estimate: true' marks figures that rely on a convention (an n-gram model sees n-1 previous words) or on a training detail rather than a stated context window; 'claim: true' marks a lab's announcement of a model that was not publicly released. 'frontier: true' marks the largest window in a publicly released model, used for 'N times smaller than'.",
+  "updated": "2026-12-09",
+  "models": [
+    {
+      "id": "shannon-bigram",
+      "name": "Shannon's word bigram",
+      "org": "Bell Labs",
+      "date": "1948-07",
+      "tokens": 1,
+      "estimate": true,
+      "note": "Shannon's 'second-order word approximation': each word is drawn from the word-transition probabilities, so it sees exactly 1 previous word (n-1 convention).",
+      "source": "https://people.math.harvard.edu/~ctm/home/text/others/shannon/entropy/entropy.pdf",
+      "cite": "C. E. Shannon, A Mathematical Theory of Communication, Bell System Technical Journal, 1948, section 3"
+    },
+    {
+      "id": "tangora-trigram",
+      "name": "IBM Tangora trigram",
+      "org": "IBM",
+      "date": "1987",
+      "tokens": 2,
+      "estimate": true,
+      "note": "A 3-gram (trigram) model sees 2 previous words (n-1 convention). Brown et al. 1992 describe Tangora's '3-gram language model with over eight trillion parameters', citing Averbuch et al. 1987.",
+      "source": "https://aclanthology.org/J92-4003.pdf",
+      "cite": "P. F. Brown et al., Class-Based n-gram Models of Natural Language, Computational Linguistics 18(4), 1992"
+    },
+    {
+      "id": "bengio-nplm",
+      "name": "Neural probabilistic LM",
+      "org": "Bengio et al., U. Montréal",
+      "date": "2003-02",
+      "tokens": 5,
+      "estimate": true,
+      "note": "A fixed-window neural net. Best AP News model has order n = 6, so 5 previous words (Table 2); on Brown the paper reports gains 'going from 2 words of context to 4 words'.",
+      "source": "https://www.jmlr.org/papers/volume3/bengio03a/bengio03a.pdf",
+      "cite": "Y. Bengio, R. Ducharme, P. Vincent, C. Jauvin, A Neural Probabilistic Language Model, JMLR 3, 2003"
+    },
+    {
+      "id": "brants-5gram",
+      "name": "Google 5-gram (Stupid Backoff)",
+      "org": "Google",
+      "date": "2007-06",
+      "tokens": 4,
+      "estimate": true,
+      "note": "'Large Language Models in Machine Translation': 5-gram models trained on up to 2 trillion tokens. A 5-gram sees 4 previous words (n-1 convention).",
+      "source": "https://aclanthology.org/D07-1090/",
+      "cite": "T. Brants, A. C. Popat, P. Xu, F. J. Och, J. Dean, Large Language Models in Machine Translation, EMNLP-CoNLL 2007"
+    },
+    {
+      "id": "zaremba-lstm",
+      "name": "LSTM language model",
+      "org": "Zaremba, Sutskever, Vinyals",
+      "date": "2014-09",
+      "tokens": 35,
+      "estimate": true,
+      "note": "Trained with backprop through 35 steps ('unrolled for 35 steps') on Penn Treebank. A recurrent state can in principle carry older words along, so 35 is the training window, not a hard limit.",
+      "source": "https://arxiv.org/abs/1409.2329",
+      "cite": "W. Zaremba, I. Sutskever, O. Vinyals, Recurrent Neural Network Regularization, arXiv 2014"
+    },
+    {
+      "id": "gpt-1",
+      "name": "GPT-1",
+      "org": "OpenAI",
+      "date": "2018-06",
+      "tokens": 512,
+      "note": "Trained on 'contiguous sequences of 512 tokens'.",
+      "source": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf",
+      "cite": "A. Radford et al., Improving Language Understanding by Generative Pre-Training, 2018"
+    },
+    {
+      "id": "gpt-2",
+      "name": "GPT-2",
+      "org": "OpenAI",
+      "date": "2019-02",
+      "tokens": 1024,
+      "note": "'We also increase the context size from 512 to 1024 tokens.'",
+      "source": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf",
+      "cite": "A. Radford et al., Language Models are Unsupervised Multitask Learners, 2019"
+    },
+    {
+      "id": "gpt-3",
+      "name": "GPT-3",
+      "org": "OpenAI",
+      "date": "2020-05",
+      "tokens": 2048,
+      "note": "All models use a context window of n_ctx = 2048 tokens (section 2.1).",
+      "source": "https://arxiv.org/abs/2005.14165",
+      "cite": "T. Brown et al., Language Models are Few-Shot Learners, 2020"
+    },
+    {
+      "id": "gpt-4",
+      "name": "GPT-4",
+      "org": "OpenAI",
+      "date": "2023-03",
+      "tokens": 8192,
+      "note": "'gpt-4 has a context length of 8,192 tokens', plus limited access to a 32,768-token gpt-4-32k.",
+      "source": "https://openai.com/index/gpt-4-research/",
+      "cite": "OpenAI, GPT-4 (launch post), 14 Mar 2023"
+    },
+    {
+      "id": "claude-100k",
+      "name": "Claude (100K)",
+      "org": "Anthropic",
+      "date": "2023-05",
+      "tokens": 100000,
+      "note": "Context window expanded from 9K to 100K tokens, about 75,000 words.",
+      "source": "https://www.anthropic.com/news/100k-context-windows",
+      "cite": "Anthropic, Introducing 100K Context Windows, 11 May 2023"
+    },
+    {
+      "id": "gemini-1-5-pro",
+      "name": "Gemini 1.5 Pro",
+      "org": "Google DeepMind",
+      "date": "2024-02",
+      "tokens": 1000000,
+      "note": "Standard window 128,000 tokens; up to 1 million in a limited preview (10 million tested in research).",
+      "source": "https://blog.google/technology/ai/google-gemini-next-generation-model-february-2024/",
+      "cite": "Google, Our next-generation model: Gemini 1.5, 15 Feb 2024"
+    },
+    {
+      "id": "gemini-1-5-pro-2m",
+      "name": "Gemini 1.5 Pro (2M)",
+      "org": "Google DeepMind",
+      "date": "2024-05",
+      "tokens": 2000000,
+      "note": "Context window extended to 2 million tokens, via a waitlist at first.",
+      "source": "https://blog.google/technology/ai/google-gemini-update-flash-ai-assistant-io-2024/",
+      "cite": "Google, Gemini updates at I/O, 14 May 2024"
+    },
+    {
+      "id": "magic-ltm-2-mini",
+      "name": "Magic LTM-2-mini",
+      "org": "Magic",
+      "date": "2024-08",
+      "tokens": 100000000,
+      "claim": true,
+      "note": "Announced as a 100M-token-context model. No public release that we could find, so it doesn't count as the frontier here.",
+      "source": "https://magic.dev/blog/100m-token-context-windows",
+      "cite": "Magic, 100M Token Context Windows, 29 Aug 2024"
+    },
+    {
+      "id": "llama-4-scout",
+      "name": "Llama 4 Scout",
+      "org": "Meta",
+      "date": "2025-04",
+      "tokens": 10000000,
+      "frontier": true,
+      "note": "'An industry leading 10 million tokens.' Open weights. How much of that it really uses is another question.",
+      "source": "https://ai.meta.com/blog/llama-4-multimodal-intelligence/",
+      "cite": "Meta, The Llama 4 herd, 5 Apr 2025"
+    }
+  ],
+  "humans": [
+    {
+      "id": "miller-1956",
+      "name": "Miller: 7 ± 2",
+      "date": "1956",
+      "tokens": 7,
+      "note": "Immediate memory span of about seven items (digits, letters, words), plus or minus two. Measured in items or chunks, not tokens.",
+      "source": "https://doi.org/10.1037/h0043158",
+      "cite": "G. A. Miller, The magical number seven, plus or minus two, Psychological Review 63, 1956"
+    },
+    {
+      "id": "cowan-2001",
+      "name": "Cowan: about 4",
+      "date": "2001",
+      "tokens": 4,
+      "note": "When rehearsal and chunking are prevented, the central capacity limit averages about four chunks (three to five).",
+      "source": "https://doi.org/10.1017/S0140525X01003922",
+      "cite": "N. Cowan, The magical number 4 in short-term memory, Behavioral and Brain Sciences 24, 2001"
+    }
+  ],
+  "refs": {
+    "lost-in-the-middle": {
+      "note": "Long-context models recall the start and end of their input better than the middle. Humans do the same (primacy and recency).",
+      "source": "https://arxiv.org/abs/2307.03172",
+      "cite": "N. F. Liu et al., Lost in the Middle: How Language Models Use Long Contexts, 2023"
+    }
+  }
+}

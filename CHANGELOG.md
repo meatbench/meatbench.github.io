@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.1.0 (2026-12-09)
+
+**Daily**
+- Shared Daily posts carry a Wordle-style grid, including the X, Bluesky, Threads and WhatsApp links: `🥩 Meatbench #9 · 7.5/12 · CHOICE`, then one emoji row per category.
+- Opening a shared Daily offers today's Daily straight away. Older Dailies are labelled ("from Daily #7, 2 days ago") and can still be replayed.
+- Best streak next to your streak, and a countdown to the next Daily (it resets at midnight UTC).
+- Daily shares get their own link preview.
+
+**Duel**
+- "Challenge a friend: same questions": a link that replays the exact items you got. Your friend plays them and gets a head-to-head, category by category. Everything travels in the link; answers are not in it, only right or wrong.
+
+**What's your context window?**
+- A new side game: tokens flash one at a time and you type them back in order. The window grows until you miss twice.
+- Your span goes on a ladder of language-model memory, from Shannon's bigram (1948) to 10M-token models, with a source for every number and estimates marked. Human span is measured in items, not tokens, and the page says so.
+- Its own receipt, share card and link preview. Your best is kept on this device only; "Forget my data" clears it.
+
 ## v1.0.0 (2026-12-07)
 
 The first release of Meatbench, "When did AI pass you?". Live at https://meatbench.github.io since 2026-12-04.

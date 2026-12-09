@@ -1,6 +1,6 @@
 import { h, clear, fmtDuration, logoMark, loadLogo, loadMeat, arcWall, ARC_COLORS } from "./ui.js";
 import { placement, passedText, passedRangeText, fmtMonth, parseDate } from "./core/stats.js";
-import { dailyNumber, hashString } from "./core/rng.js";
+import { dailyNumber, hashString, todayUTC, daysBetween, nextDailyIn } from "./core/rng.js";
 import { sfx, confetti, shake } from "./fx.js";
 
 export const BENCH_ORDER = ["gsm8k", "bbh", "simpleqa", "humaneval", "ifeval", "arc1", "arc2"];
@@ -9,7 +9,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 const pct = (x) => `${Math.round(x)}%`;
 const emoji = (v) => (v >= 1 ? "🟩" : v <= 0 ? "🟥" : "🟨");
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-const MODE_NAMES = { quick: "QUICK", full: "FULL", daily: "DAILY", vs: "VERSUS" };
+const MODE_NAMES = { quick: "QUICK", full: "FULL", daily: "DAILY", vs: "VERSUS", duel: "DUEL" };
 
 /* ---------- share link encoding ---------- */
 
@@ -19,17 +19,29 @@ export function encodeRun(run) {
   return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+/** Checks and clamps a results object {bench: [0..1, ...]} in place. Unknown benches make it invalid. */
+function cleanR(r) {
+  if (!r || typeof r !== "object" || Array.isArray(r)) return false;
+  for (const k of Object.keys(r)) {
+    if (!BENCH_ORDER.includes(k) || !Array.isArray(r[k]) || r[k].length > MAX_ITEMS) return false;
+    r[k] = r[k].map((v) => Math.max(0, Math.min(1, Number(v) || 0)));
+  }
+  return true;
+}
+const MAX_ITEMS = 20; // per category; the biggest mode has 10
+
 export function decodeRun(str) {
   try {
     const b64 = str.replace(/-/g, "+").replace(/_/g, "/");
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     const run = JSON.parse(new TextDecoder().decode(bytes));
-    if (!run || typeof run.r !== "object") return null;
+    if (!run || !cleanR(run.r)) return null;
     if (run.vs !== undefined && (typeof run.vs !== "string" || run.vs.length > 80)) delete run.vs;
-    for (const k of Object.keys(run.r)) {
-      if (!BENCH_ORDER.includes(k) || !Array.isArray(run.r[k])) return null;
-      run.r[k] = run.r[k].map((v) => Math.max(0, Math.min(1, Number(v) || 0)));
-    }
+    if (run.d !== undefined && !(typeof run.d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(run.d) && dailyNumber(run.d) >= 1)) delete run.d;
+    // v4: the seed, so a friend can replay the exact same items (Daily runs replay by date)
+    if (run.s !== undefined && !(Number.isInteger(run.s) && run.s >= 0 && run.s < 2 ** 32)) delete run.s;
+    // v4: a duel's other side (their per-item results on the same questions)
+    if (run.f !== undefined && !(run.f && typeof run.f === "object" && cleanR(run.f.r))) delete run.f;
     return run;
   } catch {
     return null;
@@ -203,6 +215,62 @@ function versusPanel(v) {
   );
 }
 
+/* ---------- friend duel: same questions, item by item ---------- */
+
+const sum = (a) => a.reduce((s, v) => s + v, 0);
+const fmtK = (k) => (Number.isInteger(k) ? String(k) : k.toFixed(1));
+/** "9/12" over every item in a results object (partial credit counts as a fraction). */
+export function scoreLine(r) {
+  const all = BENCH_ORDER.flatMap((b) => r[b] ?? []);
+  return `${fmtK(Math.round(sum(all) * 10) / 10)}/${all.length}`;
+}
+
+/** Can this run be replayed by someone else? Daily runs by date, others by seed (v4+). */
+export const canReplay = (run) => Boolean(run.d) || Number.isInteger(run.s);
+
+/** Category-by-category result against a friend who answered the same items. */
+export function duelOf(r, f) {
+  const cats = BENCH_ORDER.filter((b) => r[b]?.length && f[b]?.length).map((b) => {
+    const you = sum(r[b]), them = sum(f[b]);
+    return { bench: b, you, them, n: r[b].length, mine: r[b], theirs: f[b], result: you > them ? "win" : you < them ? "loss" : "draw" };
+  });
+  const w = cats.filter((c) => c.result === "win").length, l = cats.filter((c) => c.result === "loss").length;
+  const you = sum(cats.map((c) => c.you)), them = sum(cats.map((c) => c.them));
+  return { cats, w, l, d: cats.length - w - l, you, them, n: sum(cats.map((c) => c.n)) };
+}
+const duelFor = (run) => (run.f?.r ? duelOf(run.r, run.f.r) : null);
+
+/** Who won: categories first, total points as the tiebreak. */
+const duelWinner = (v) => (v.w !== v.l ? (v.w > v.l ? 1 : -1) : Math.sign(v.you - v.them));
+
+function duelVerdict(v, shared) {
+  const who = duelWinner(v);
+  if (shared) return who > 0 ? "They won. One of them is a better language model." : who < 0 ? "The challenger held on. One of them is a better language model." : "Dead heat. Two language models, one brain cell between them.";
+  if (who > 0) return v.l === 0 && v.d === 0 ? "Clean sweep. One of you is a better language model, and it's you." : "You win. One of you is a better language model, and it's you.";
+  if (who < 0) return v.w === 0 && v.d === 0 ? "Swept. One of you is a better language model. Not naming names." : "They win. One of you is a better language model. Not naming names.";
+  return "Dead heat. Two language models, one brain cell between you.";
+}
+
+function duelPanel(v, scoresData, shared) {
+  const [me, them] = shared ? ["Them", "Challenger"] : ["You", "Challenger"];
+  return h("section", { class: "versus duel" },
+    h("p", { class: "kicker" }, "Duel · same questions"),
+    h("div", { class: "vs-score" },
+      h("div", { class: "vs-side" }, h("span", { class: "vs-name" }, me), h("strong", { class: "mono" }, String(v.w))),
+      h("span", { class: "vs-dash" }, "–"),
+      h("div", { class: "vs-side them" }, h("strong", { class: "mono" }, String(v.l)), h("span", { class: "vs-name" }, them))),
+    h("p", { class: "muted small center" }, `${fmtK(v.you)}/${v.n} vs ${fmtK(v.them)}/${v.n}${v.d ? ` · ${v.d} ${v.d === 1 ? "draw" : "draws"}` : ""}`),
+    h("p", { class: "vs-verdict" }, duelVerdict(v, shared)),
+    h("table", { class: "match-table vs-table duel-table" },
+      h("tbody", {}, v.cats.map((c) => h("tr", { class: c.result },
+        h("th", {}, scoresData.benchmarks[c.bench]?.category ?? c.bench),
+        h("td", { class: "duel-grid", "aria-label": `${me}: ${fmtK(c.you)} of ${c.n}` }, c.mine.map(emoji).join("")),
+        h("td", { class: "mono" }, `${fmtK(c.you)}–${fmtK(c.them)}`),
+        h("td", { class: "duel-grid", "aria-label": `${them}: ${fmtK(c.them)} of ${c.n}` }, c.theirs.map(emoji).join("")))))),
+    h("p", { class: "muted small" }, `Same ${v.n} items, item by item. That's a small sample, so this settles bragging rights, not science.`),
+  );
+}
+
 /** Model eras, oldest first. `until` is the last release date (inclusive) in the tier. */
 export const TIERS = [
   { id: "pre", name: "pre-ChatGPT model", short: "pre-GPT", a: "a", until: "2022-11-29", quip: "Autocomplete with ambitions. You'd fit right in." },
@@ -264,7 +332,7 @@ function tierBar(t) {
  * The era, as in the launch video: HUMAN-1's black box on a wall of ARC pixels that slowly flickers,
  * and the era's quip as a robot-voice caption.
  */
-function eraWall(t, kicker) {
+function eraWall(t, kicker, subject = "You're") {
   const canvas = h("canvas", { class: "era-wall-bg", "aria-hidden": "true" });
   const CELL = 22, seed = 1 + TIERS.indexOf(TIERS.find((x) => x.id === t.id));
   const paint = () => {
@@ -291,7 +359,7 @@ function eraWall(t, kicker) {
   return h("div", { class: "era-wall" }, canvas,
     h("div", { class: "era-box" },
       h("h2", { class: "era-h" },
-        h("span", { class: "era-pre" }, kicker, h("br"), `You're ${t.conf < 0.5 ? "probably " : ""}${t.a}`),
+        h("span", { class: "era-pre" }, kicker, h("br"), `${subject} ${t.conf < 0.5 ? "probably " : ""}${t.a}`),
         " ", h("span", { class: "era-name" }, t.name.replace(/-/g, "‑")), h("span", { class: "sr-only" }, "."))),
     h("p", { class: "robot-cap" }, h("span", { class: "robot-tag" }, "[ROBOT VOICE]"), " ", h("span", { class: "robot-line" }, t.quip)));
 }
@@ -403,6 +471,8 @@ function receipt(rows, run, g) {
     ]),
     h("hr", { class: "r-sep" }),
     ...(() => { const v = versusFor(rows, run); return v ? [line(`VS ${v.opp.name.toUpperCase()}`, `${v.w}–${v.l}${v.d ? `–${v.d}` : ""}`, v.w > v.l ? "r-total win" : "r-total")] : []; })(),
+    ...(() => { const v = duelFor(run); return v ? [line("DUEL VS CHALLENGER", `${v.w}–${v.l}${v.d ? `–${v.d}` : ""}`, duelWinner(v) > 0 ? "r-total win" : "r-total")] : []; })(),
+    line("ITEMS CORRECT", scoreLine(run.r)),
     line("CATEGORIES HELD", `${held}/${rows.length}`, "r-total"),
     run.c > 1 ? line("BEST STREAK", `x${run.c}`) : null,
     run.t ? line("TIME AT COUNTER", fmtDuration(run.t)) : null,
@@ -494,10 +564,11 @@ export async function drawCard(rows, run) {
   x.fillText(`HUMAN-1 · ${run.d ? `DAILY #${dailyNumber(run.d)}` : MODE_NAMES[run.m] ?? "RUN"} · ORDER #${orderNo(run)}`, W / 2, y);
   y += 70;
   const vs = versusFor(rows, run);
-  const head = vs ? `Me ${vs.w}–${vs.l} ${vs.opp.name}` : om ? `I'm ${tierPhrase(om.tier)}` : "I'm a human. Allegedly.";
+  const duel = duelFor(run);
+  const head = vs ? `Me ${vs.w}–${vs.l} ${vs.opp.name}` : duel ? `Me ${duel.w}–${duel.l} my challenger` : om ? `I'm ${tierPhrase(om.tier)}` : "I'm a human. Allegedly.";
   x.fillStyle = ink; x.font = disp(800, head.length > 30 ? 38 : 46);
   x.fillText(head, W / 2, y);
-  if (om) { y += 42; x.font = mono(400, 24); x.fillStyle = muted; x.fillText((vs ? `and I'm ${tierPhrase(om.tier)}` : `closest single model: ${om.name}`).toUpperCase(), W / 2, y); }
+  if (om) { y += 42; x.font = mono(400, 24); x.fillStyle = muted; x.fillText((vs || duel ? `and I'm ${tierPhrase(om.tier)}` : `closest single model: ${om.name}`).toUpperCase(), W / 2, y); }
   y += 44;
   const dash = () => { x.strokeStyle = muted; x.setLineDash([10, 8]); x.beginPath(); x.moveTo(L, y); x.lineTo(R, y); x.stroke(); x.setLineDash([]); };
   dash(); y += 56;
@@ -556,20 +627,61 @@ export async function drawCard(rows, run) {
  * X, Discord etc. show the sharer's era; that page forwards to the app with the run after the #.
  */
 function shareUrl(run, vs, om) {
-  const page = vs ? "r/vs/" : om?.tier ? `r/${om.tier.id}/` : "";
+  const page = vs ? "r/vs/" : run.d && !run.f ? "r/daily/" : om?.tier ? `r/${om.tier.id}/` : "";
   return `${new URL(page, new URL(".", location.href)).href}#r=${encodeRun(run)}`;
 }
 
-function shareText(rows, run, url, short = false) {
+/** A "same questions, your turn" link: the run without its own duel, through the duel preview page. */
+export function challengeUrl(run) {
+  const { f, vs, ...rest } = run;
+  return `${new URL("r/duel/", new URL(".", location.href)).href}#c=${encodeRun(rest)}`;
+}
+
+export function challengeText(run, url) {
+  return `🥩 I scored ${scoreLine(run.r)} on Meatbench${run.d ? ` Daily #${dailyNumber(run.d)}` : ""}. Same questions, your turn: ${url}`;
+}
+
+/**
+ * Length as X counts it: a link is 23, most Latin/punctuation is 1, everything else
+ * (emoji, ≈, CJK) is 2. Close enough to keep posts under the 280 limit.
+ */
+export function xLength(text) {
+  let n = 0;
+  for (const part of text.split(/(https?:\/\/\S+)/)) {
+    if (/^https?:\/\//.test(part)) { n += 23; continue; }
+    for (const ch of part) {
+      const c = ch.codePointAt(0);
+      if (c >= 0xfe00 && c <= 0xfe0f) continue; // variation selectors
+      n += c <= 4351 || (c >= 8192 && c <= 8205) || (c >= 8208 && c <= 8223) || (c >= 8242 && c <= 8247) ? 1 : 2;
+    }
+  }
+  return n;
+}
+
+// "AI passed me: ~early 2026", from the era that fits you best.
+const PASSED_ME = { pre: "before ChatGPT", chat: "~2023", y2024: "~2024", reason: "~the o1 era", f2025: "~late 2025", f2026a: "~early 2026", f2026b: "~just now" };
+
+export function shareText(rows, run, url, short = false) {
   const g = grade(rows);
   const vs = versusFor(rows, run);
-  const head = vs ? `🥩 Meatbench · Me ${vs.w}–${vs.l} ${vs.opp.name}` : run.d ? `🥩 Meatbench #${dailyNumber(run.d)} · ${g.name}` : `🥩 Meatbench · ${g.name}`;
+  const duel = duelFor(run);
+  const score = scoreLine(run.r);
+  const name = `Meatbench${run.d ? ` #${dailyNumber(run.d)}` : ""}${duel ? " duel" : ""}`;
+  const head = vs ? `🥩 ${name} · Me ${vs.w}–${vs.l} ${vs.opp.name} · ${score}`
+    : duel ? `🥩 ${name} · Me ${duel.w}–${duel.l} my challenger · ${score}`
+    : `🥩 ${name} · ${score} · ${g.name}`;
   const pad = Math.max(...rows.map((r) => r.meta.category.length));
-  const lines = rows.map(({ meta, pl, values }) =>
-    `${meta.category.padEnd(pad)} ${values.map(emoji).join("")}  ≈ ${matchLabel(closestModel(pl))}`);
+  const grid = rows.map(({ meta, values }) => `${meta.category.padEnd(pad)} ${values.map(emoji).join("")}`);
+  const long = rows.map(({ pl }, i) => `${grid[i]}  ≈ ${matchLabel(closestModel(pl))}`);
   const om = overallMatch(rows);
   const overall = om ? `Overall I'm ${tierPhrase(om.tier)} (closest: ${om.name}).` : null;
-  return (short ? [head, overall, url] : [head, overall, ...lines, url]).filter(Boolean).join("\n"); // short: for posting
+  const passedMe = `AI passed me: ${rows.some((r) => r.pl.passed) ? (om ? PASSED_ME[om.tier.id] : null) ?? "yes" : "not yet"}`;
+  const NL = "\n";
+  if (!short) return [head, ...long, run.d ? passedMe : null, overall, url].filter(Boolean).join(NL);
+  // short: for posting. The Daily keeps its grid (that's the point); trim until it fits a post.
+  const tries = run.d ? [[head, ...grid, passedMe, url], [head, ...grid, url], [head, passedMe, url]] : [[head, overall, url], [head, url]];
+  for (const t of tries) { const text = t.filter(Boolean).join(NL); if (xLength(text) <= 280) return text; }
+  return [head, url].join(NL);
 }
 
 /* ---------- jokes ---------- */
@@ -584,7 +696,27 @@ function quip(pl) {
 
 /* ---------- main render ---------- */
 
-export function renderResults(root, scoresData, run, { shared = false, onRestart, onFight, streak, animate = false } = {}) {
+function sharedBanner(run) {
+  if (!run.d) return run.f ? "Someone shared a Meatbench duel with you." : "Someone shared their Meatbench receipt with you.";
+  const ago = daysBetween(run.d, todayUTC()), n = dailyNumber(run.d);
+  if (ago <= 0) return `Someone shared their receipt for today's Daily #${n}. Same questions are waiting for you.`;
+  return `Someone shared their receipt from Daily #${n}, ${ago === 1 ? "yesterday" : `${ago} days ago`}.`;
+}
+
+/** "next Daily in 05:12 (resets at midnight UTC)", ticking while it's on screen. */
+export function dailyClock() {
+  const t = h("span", { class: "mono" });
+  const el = h("span", { class: "daily-clock" }, "next Daily in ", t, " (resets at midnight UTC)");
+  const tick = () => { t.textContent = nextDailyIn(); };
+  tick();
+  const timer = setInterval(() => {
+    if (el.isConnected) { el.dataset.on = "1"; tick(); }
+    else if (el.dataset.on) clearInterval(timer); // shown, then gone: stop
+  }, 15000);
+  return el;
+}
+
+export function renderResults(root, scoresData, run, { shared = false, onRestart, onFight, streak = 0, best = 0, animate = false, cta = [] } = {}) {
   currentScores = scoresData;
   const rows = BENCH_ORDER.filter((b) => run.r[b]?.length && scoresData.benchmarks[b]).map((b) => ({
     bench: b,
@@ -594,6 +726,7 @@ export function renderResults(root, scoresData, run, { shared = false, onRestart
   }));
 
   const vs = versusFor(rows, run);
+  const duel = duelFor(run);
   const om = overallMatch(rows);
   const url = shareUrl(run, vs, om);
   const toast = h("p", { class: "toast", "aria-live": "polite" });
@@ -618,6 +751,18 @@ export function renderResults(root, scoresData, run, { shared = false, onRestart
     }
     sfx.print();
   };
+  // Friend duel: a link to the same items. The share sheet where there is one, else the clipboard.
+  const challenge = async () => {
+    const link = challengeUrl(run), text = challengeText(run, link);
+    sfx.click();
+    if (canShare) {
+      try { await navigator.share({ text: text.replace(link, "").trim(), url: link }); return; }
+      catch (err) { if (err?.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(text); say("Challenge link copied. Send it to someone you'd like to outscore."); }
+    catch { clear(challengeBox).append(h("input", { class: "challenge-link", readonly: true, value: link, "aria-label": "Challenge link", onfocus: (e) => e.target.select() })); }
+  };
+  const challengeBox = h("div", { class: "challenge-box" });
   const saveImage = async () => { download(await card()); say("Receipt saved."); sfx.print(); };
   // The device's own share sheet: the receipt image plus the text, or text and link where files can't be shared.
   const canShare = typeof navigator.share === "function";
@@ -644,7 +789,7 @@ export function renderResults(root, scoresData, run, { shared = false, onRestart
   const g = grade(rows);
   const hl = headline(rows);
   const rc = receipt(rows, run, g);
-  document.title = vs ? `Me ${vs.w}–${vs.l} ${vs.opp.name} · Meatbench` : om ? `I'm ${tierPhrase(om.tier)} · Meatbench` : "Meatbench";
+  document.title = vs ? `Me ${vs.w}–${vs.l} ${vs.opp.name} · Meatbench` : duel ? `Duel ${duel.w}–${duel.l} · Meatbench` : om ? `I'm ${tierPhrase(om.tier)} · Meatbench` : "Meatbench";
 
   // The natural next fight: a rematch, or the model you just matched.
   function fightCta() {
@@ -657,10 +802,13 @@ export function renderResults(root, scoresData, run, { shared = false, onRestart
 
   clear(root).append(
     h("section", { class: "results" },
-      shared ? h("p", { class: "banner" }, "Someone shared their Meatbench receipt with you.") : null,
+      shared ? h("p", { class: "banner" }, sharedBanner(run)) : null,
+      cta.length ? h("div", { class: "next-cta" }, cta.map((c, i) =>
+        h("button", { class: `btn ${i ? "" : "primary big"}`, type: "button", onclick: c.onclick }, c.label))) : null,
       h("div", { class: "results-top" },
         h("div", { class: "results-intro" },
           vs ? versusPanel(vs) : null,
+          duel ? duelPanel(duel, scoresData, shared) : null,
           om
             ? eraWall(om.tier, run.d ? `HUMAN-1 · Daily #${dailyNumber(run.d)} · model card` : "HUMAN-1 · model card")
             : [h("p", { class: "kicker" }, run.d ? `Daily #${dailyNumber(run.d)} · your model card` : "Your model card"), h("h2", { class: "headline-title" }, hl.title)],
@@ -679,7 +827,9 @@ export function renderResults(root, scoresData, run, { shared = false, onRestart
             })),
           ),
           h("p", { class: "muted" }, `${hl.title} ${hl.sub}`),
-          streak > 1 ? h("p", { class: "streak" }, `🔥 ${streak}-day streak`) : null,
+          run.d && !shared && run.m === "daily" ? h("p", { class: "streak" },
+            streak > 0 ? `🔥 ${streak}-day streak` : "No streak yet", best > streak ? h("span", { class: "muted" }, ` · best ${best}`) : null,
+            h("span", { class: "streak-clock muted" }, " · ", dailyClock())) : null,
           h("div", { class: "share-row" },
             h("button", { class: "btn primary", onclick: copyImage }, "📸 Copy receipt"),
             h("button", { class: "btn", onclick: copyText }, "📋 Copy text + link"),
@@ -687,6 +837,10 @@ export function renderResults(root, scoresData, run, { shared = false, onRestart
             canShare ? h("button", { class: "btn", onclick: nativeShare }, "📤 Share…") : null,
             h("button", { class: "btn ghost", onclick: onRestart }, shared ? "Take it yourself →" : "Play again"),
           ),
+          !shared && canReplay(run) ? h("p", { class: "challenge-cta" },
+            h("button", { class: "btn", type: "button", onclick: challenge }, "🤺 Challenge a friend: same questions →"),
+            h("span", { class: "muted small" }, " They get your exact items and see your score. Nothing goes through a server."),
+            challengeBox) : null,
           shared ? null : h("p", { class: "share-to" }, h("span", { class: "muted small" }, "Post it on"),
             POST_TO.map(([name, href]) => h("a", { href, target: "_blank", rel: "noopener noreferrer", title: `Opens ${name} in a new tab` }, `${name} ↗`))),
           fightCta(),
@@ -736,4 +890,39 @@ export function renderResults(root, scoresData, run, { shared = false, onRestart
     ),
   );
   printReceipt(rc, g, animate);
+}
+
+/* ---------- challenge screen (a friend's "same questions, your turn" link) ---------- */
+
+/**
+ * What a challenge link opens to: their score, their era and per-category grids (no answers),
+ * then the button that plays the identical items. `actions[0]` is the main one.
+ */
+export function renderChallenge(root, scoresData, run, { actions = [], onView, note = null } = {}) {
+  currentScores = scoresData;
+  const rows = BENCH_ORDER.filter((b) => run.r[b]?.length && scoresData.benchmarks[b]).map((b) => ({
+    bench: b, meta: scoresData.benchmarks[b], values: run.r[b], pl: placement(scoresData, b, run.r[b]),
+  }));
+  const om = overallMatch(rows);
+  const n = rows.reduce((s, r) => s + r.values.length, 0);
+  const mins = Math.max(1, Math.round((run.t ?? n * 30) / 60));
+  document.title = `Beat ${scoreLine(run.r)} · Meatbench`;
+  clear(root).append(
+    h("section", { class: "results challenge" },
+      h("p", { class: "kicker" }, run.d ? `Challenge · Daily #${dailyNumber(run.d)}` : "Challenge"),
+      h("h2", { class: "challenge-title" }, "Someone scored ", h("span", { class: "mono" }, scoreLine(run.r)), ". Same questions, your turn."),
+      note ? h("p", { class: "banner" }, note) : null,
+      om ? eraWall(om.tier, "HUMAN-1 (THE OTHER ONE) · model card", "They're") : null,
+      h("table", { class: "match-table challenge-table" },
+        h("tbody", {}, rows.map(({ meta, values }) => h("tr", {},
+          h("th", {}, meta.category),
+          h("td", { class: "duel-grid", "aria-label": `${fmtK(sum(values))} of ${values.length}` }, values.map(emoji).join("")),
+          h("td", { class: "mono" }, `${fmtK(sum(values))}/${values.length}`))))),
+      h("div", { class: "next-cta" }, actions.map((a, i) =>
+        h("button", { class: `btn ${i ? "" : "primary big"}`, type: "button", onclick: a.onclick }, a.label))),
+      h("p", { class: "muted small" }, `${n} items · they took ${run.t ? fmtDuration(run.t) : `~${mins} min`}. The answers aren't in the link, only right or wrong. Afterwards you get a head-to-head, item by item.`),
+      onView ? h("p", { class: "muted small" }, h("button", { class: "linklike", type: "button", onclick: onView }, "See their full receipt first"), " (spoils nothing but their pride)") : null,
+    ),
+  );
+  window.scrollTo({ top: 0 });
 }

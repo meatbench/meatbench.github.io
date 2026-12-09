@@ -1,5 +1,5 @@
 import { h, clear, fmtDuration, pixelSteak } from "./ui.js";
-import { createRng, hashString, randomSeed, sample, todayUTC, dailyNumber } from "./core/rng.js";
+import { createRng, randomSeed, sample, todayUTC, dailyNumber, dailySeed, daysBetween } from "./core/rng.js";
 import { entriesFor, fmtMonth } from "./core/stats.js";
 import { renderGsm8k } from "./bench/gsm8k.js";
 import { renderArc } from "./bench/arc.js";
@@ -7,8 +7,9 @@ import { renderBbh } from "./bench/bbh.js";
 import { renderSimpleQa } from "./bench/simpleqa.js";
 import { renderHumanEval, warmPython } from "./bench/humaneval.js";
 import { renderWriter } from "./bench/writer.js";
-import { renderResults, decodeRun, encodeRun, BENCH_ORDER, opponents, liveVersus } from "./results.js";
+import { renderResults, renderChallenge, decodeRun, encodeRun, BENCH_ORDER, opponents, liveVersus, canReplay, dailyClock, scoreLine } from "./results.js";
 import { sfx, isSoundOn, setSound, floatText } from "./fx.js";
+import { ctxTicket, playCtx, bootCtx } from "./ctx.js";
 
 const app = document.getElementById("app");
 
@@ -62,6 +63,22 @@ function streakFrom(hist, today) {
   const d = new Date(`${today}T00:00:00Z`);
   while (hist[d.toISOString().slice(0, 10)]) { n++; d.setUTCDate(d.getUTCDate() - 1); }
   return n;
+}
+
+/** Longest run of consecutive days in the Daily history. */
+function bestStreak(hist) {
+  const days = Object.keys(hist).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  let best = 0, cur = 0;
+  days.forEach((d, i) => { cur = i && daysBetween(days[i - 1], d) === 1 ? cur + 1 : 1; best = Math.max(best, cur); });
+  return best;
+}
+
+/** The streak still alive today: counting from today if played, else from yesterday. */
+function currentStreak(hist, today = todayUTC()) {
+  if (hist[today]) return streakFrom(hist, today);
+  const y = new Date(`${today}T00:00:00Z`);
+  y.setUTCDate(y.getUTCDate() - 1);
+  return streakFrom(hist, y.toISOString().slice(0, 10));
 }
 
 /* ---------- data ---------- */
@@ -120,16 +137,19 @@ function estimate(mode, tracks, opp) {
   return `~${Math.max(1, Math.round(mins))} min`;
 }
 
-async function buildRun(mode, tracks, opp) {
-  const seed = mode === "daily" ? hashString(`meatbench-daily-${todayUTC()}`) : randomSeed();
+/**
+ * The item list for a run. Same seed and same plan ([bench, count] in BENCH_ORDER), same items:
+ * that's how a Daily is the same for everyone and how a friend replays your exact set.
+ */
+async function buildRun(seed, plan) {
   const rng = createRng(seed);
-  const counts = MODES[mode].counts;
   const sections = [];
-  for (const bench of benchesFor(mode, tracks, opp)) {
-    sections.push({ bench, items: await LOADERS[bench](counts[bench], rng) });
-  }
+  for (const [bench, n] of plan) sections.push({ bench, items: await LOADERS[bench](n, rng) });
   return sections;
 }
+const planFor = (mode, tracks, opp) => benchesFor(mode, tracks, opp).map((b) => [b, MODES[mode].counts[b]]);
+/** A finished run's plan: its categories and how many items each had. */
+const planOf = (run) => BENCH_ORDER.filter((b) => run.r[b]?.length).map((b) => [b, run.r[b].length]);
 
 /* ---------- screens ---------- */
 
@@ -214,11 +234,10 @@ function landing() {
   const today = todayUTC();
   const hist = store.get(HISTORY_KEY, {});
   const playedToday = hist[today];
-  const yesterday = new Date(`${today}T00:00:00Z`);
-  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
-  const dailyStreak = streakFrom(hist, playedToday ? today : yesterday.toISOString().slice(0, 10));
+  const dailyStreak = currentStreak(hist, today), best = bestStreak(hist);
   const dayLabel = new Date(`${today}T00:00:00Z`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-  const streakNote = dailyStreak > 0 ? `🔥 ${dailyStreak}-day streak${playedToday ? "" : ". Keep it going"}. ` : "";
+  const streakNote = dailyStreak > 0 ? `🔥 ${dailyStreak}-day streak${best > dailyStreak ? ` (best ${best})` : ""}${playedToday ? "" : ". Keep it going"}. `
+    : best > 0 ? `Best streak: ${best}. ` : "";
   let tracks = store.get(TRACKS_KEY, []).filter((t) => TRACKS[t]); // trivia is opt-in: it's brutal and partly self-graded
 
   const modes = h("div", { class: "modes" });
@@ -236,14 +255,15 @@ function landing() {
           : benches.map((b) => `${MODES[key].counts[b]} ${scores.benchmarks[b].category.toLowerCase()}`).join(" · ");
       modes.append(h("button", {
         class: "ticket" + (isDaily ? " daily" : ""),
-        onclick: () => { sfx.click(); isDaily && playedToday ? showResults(playedToday, { streak: streakFrom(hist, today) }) : play(key, tracks); },
+        onclick: () => { sfx.click(); isDaily && playedToday ? showResults(playedToday) : play(key, tracks); },
       },
         h("span", { class: "ticket-tag" }, MODES[key].tag),
         h("span", { class: "ticket-title" }, isDaily ? `Daily #${dailyNumber(today)}` : MODES[key].label, isDaily && playedToday ? " ✓" : ""),
         h("span", { class: "ticket-time" }, isDaily ? `${dayLabel} · ${estimate(key, tracks)}` : estimate(key, tracks)),
-        h("span", { class: "ticket-desc" }, desc),
+        h("span", { class: "ticket-desc" }, desc, isDaily ? h("span", { class: "ticket-clock" }, dailyClock()) : null),
       ));
     }
+    modes.append(ctxTicket(() => playCtx(app)));
   };
 
   const chips = h("div", { class: "chips", role: "group", "aria-label": "Extra categories" },
@@ -286,7 +306,7 @@ function landing() {
         ),
       ),
       h("p", { class: "muted small" }, "Nothing you answer leaves your browser. You are not the training data here. Picks and daily results stay on this device. ",
-        Object.keys(hist).length ? h("button", { class: "linklike", onclick: () => { store.del(HISTORY_KEY); store.del(TRACKS_KEY); store.del(THEME_KEY); store.del(VS_KEY); landing(); } }, "Forget my data") : null),
+        Object.keys(hist).length || store.get("meatbench:ctx") ? h("button", { class: "linklike", onclick: () => { store.del(HISTORY_KEY); store.del(TRACKS_KEY); store.del(THEME_KEY); store.del(VS_KEY); store.del("meatbench:ctx"); landing(); } }, "Forget my data") : null),
     ),
   );
 }
@@ -362,19 +382,26 @@ function ladderHud(bench, opp) {
   return { el, update, entries };
 }
 
-async function play(mode, tracks, opp = null) {
+/**
+ * One run. `duel` is someone else's finished run: you get their exact items (by date for a Daily,
+ * by seed otherwise) and a head-to-head at the end.
+ */
+async function play(mode, tracks, opp = null, duel = null) {
   history.replaceState(null, "", location.pathname); // a reload mid-run shouldn't show the previous result
   clear(app).append(h("p", { class: "loading" }, "Sampling the eval set… (zero contamination, promise)"));
+  if (duel) { opp = null; mode = duel.d === todayUTC() ? "daily" : "duel"; }
+  const day = duel ? duel.d : mode === "daily" ? todayUTC() : undefined;
+  const seed = day ? dailySeed(day) : duel ? duel.s : randomSeed();
   let sections;
   try {
-    sections = await buildRun(mode, tracks, opp);
+    sections = await buildRun(seed, duel ? planOf(duel) : planFor(mode, tracks, opp));
   } catch (err) {
     clear(app).append(h("p", {}, "Couldn't load the questions. ", String(err.message)), h("button", { class: "btn", onclick: landing }, "Back"));
     return;
   }
   if (sections.some((s) => s.bench === "humaneval")) warmPython().catch(() => {});
   runActive = true;
-  document.title = opp ? `vs ${opp.name} · Meatbench` : "Eval in progress · Meatbench";
+  document.title = opp ? `vs ${opp.name} · Meatbench` : duel ? `Duel · Meatbench` : "Eval in progress · Meatbench";
 
   const total = sections.reduce((s, sec) => s + sec.items.length, 0);
   const r = {};
@@ -462,6 +489,7 @@ async function play(mode, tracks, opp = null) {
           h("p", { class: "round-bench" }, `${meta.name} · ${sec.items.length} ${sec.items.length === 1 ? "item" : "items"}`),
           h("p", {}, meta.blurb),
           opp ? h("p", { class: "vs-callout" }, h("strong", {}, opp.name), ` scored ${opp.scores[sec.bench].score}% here${opp.scores[sec.bench].estimate ? " (our estimate)" : ""}. Beat it.`) : null,
+          duel?.r[sec.bench] ? h("p", { class: "vs-callout" }, h("strong", {}, "Your challenger"), ` got ${scoreLine({ [sec.bench]: duel.r[sec.bench] })} on these exact items. Beat it.`) : null,
           h("div", { class: "round-ladder" },
             h("p", { class: "muted small" }, `Models that already took this test (${ladder.entries.length} on file):`),
             h("ol", {}, shown.map((e) =>
@@ -509,27 +537,64 @@ async function play(mode, tracks, opp = null) {
   document.removeEventListener("mb:verdict", onVerdict);
   runActive = false;
 
-  const run = { v: 3, m: mode, r, t: Math.round(seconds), c: bestCombo };
+  // v4 adds the seed (s), so anyone can replay the exact items; a Daily replays by its date (d) instead.
+  const run = { v: 4, m: mode, r, t: Math.round(seconds), c: bestCombo };
+  if (day) run.d = day; else run.s = seed;
   if (opp) run.vs = opp.name;
-  let streak = 0;
   if (mode === "daily") {
-    run.d = todayUTC();
     const hist = store.get(HISTORY_KEY, {});
-    if (!hist[run.d]) hist[run.d] = run; // first attempt of the day counts
+    if (!hist[run.d]) hist[run.d] = { ...run }; // first attempt of the day counts
     store.set(HISTORY_KEY, hist);
-    streak = streakFrom(hist, run.d);
   }
-  showResults(run, { streak, animate: true });
+  if (duel) run.f = { r: duel.r };
+  showResults(run, { animate: true });
 }
 
-function showResults(run, { shared = false, streak = 0, animate = false } = {}) {
+/**
+ * What to offer next for someone else's run: today's Daily, or their exact items as a duel.
+ * If you already played the same Daily, compare straight away instead of replaying.
+ */
+function nextActions(other) {
+  const today = todayUTC(), n = dailyNumber(today);
+  const mine = store.get(HISTORY_KEY, {})[today];
+  const items = BENCH_ORDER.reduce((s, b) => s + (other.r[b]?.length ?? 0), 0);
+  const go = (fn) => () => { sfx.click(); fn(); };
+  const out = [];
+  if (other.d === today) {
+    out.push(mine
+      ? { label: `Compare with your Daily #${n} →`, onclick: go(() => showResults({ ...mine, f: { r: other.r } })) }
+      : { label: `Play today's Daily #${n} →`, onclick: go(() => play("daily", [], null, other)) });
+    return out;
+  }
+  if (other.d) out.push(mine ? { label: `Your Daily #${n} receipt →`, onclick: go(() => showResults(mine)) } : { label: `Play today's Daily #${n} →`, onclick: go(() => play("daily", [])) });
+  if (canReplay(other)) out.push({ label: other.d ? `Play their Daily #${dailyNumber(other.d)} questions →` : `Play the same ${items} questions →`, onclick: go(() => play(other.m, [], null, other)) });
+  return out;
+}
+
+function showResults(run, { shared = false, animate = false } = {}) {
   // history.state survives a reload but not a copied link, so a refresh of your own result isn't "shared".
-  history.replaceState(shared ? null : { own: true, streak }, "", `${location.pathname}#r=${encodeRun(run)}`);
+  history.replaceState(shared ? null : { own: true }, "", `${location.pathname}#r=${encodeRun(run)}`);
+  const hist = store.get(HISTORY_KEY, {});
+  const { f, ...plain } = run; // a shared duel result: you'd duel the sharer, not their challenger
   renderResults(app, scores, run, {
-    shared, streak, animate, onRestart: landing,
+    shared, animate, onRestart: landing,
+    streak: shared ? 0 : currentStreak(hist), best: shared ? 0 : bestStreak(hist),
+    cta: shared ? nextActions(plain) : [],
     onFight: (name) => { const opp = opponents(scores).get(name); if (opp) { store.set(VS_KEY, name); play("vs", [], opp); } },
   });
   window.scrollTo({ top: 0 });
+}
+
+/** A friend's "same questions, your turn" link. */
+function showChallenge(run) {
+  history.replaceState(null, "", `${location.pathname}#c=${encodeRun(run)}`);
+  const today = todayUTC();
+  const ago = run.d ? daysBetween(run.d, today) : 0;
+  const note = run.d && ago > 0 ? `From Daily #${dailyNumber(run.d)}, ${ago === 1 ? "yesterday" : `${ago} days ago`}. Today's is #${dailyNumber(today)}.` : null;
+  const acts = nextActions(run);
+  // their old Daily's questions are the challenge, so lead with those
+  if (run.d && ago > 0) acts.reverse();
+  renderChallenge(app, scores, run, { actions: acts, note, onView: () => showResults(run, { shared: true }) });
 }
 
 /* ---------- boot ---------- */
@@ -576,9 +641,12 @@ async function boot() {
     return;
   }
   const m = location.hash.match(/^#r=([\w-]+)/);
+  const c = location.hash.match(/^#c=([\w-]+)/);
+  const challenge = c && decodeRun(c[1]);
   const run = m && decodeRun(m[1]);
-  if (run) showResults(run, history.state?.own ? { streak: history.state.streak ?? 0 } : { shared: true, animate: true });
-  else landing();
+  if (challenge && canReplay(challenge)) showChallenge(challenge);
+  else if (run) showResults(run, history.state?.own ? {} : { shared: true, animate: true });
+  else if (!bootCtx(app, location.hash)) landing();
 }
 
 document.getElementById("home").addEventListener("click", (e) => {

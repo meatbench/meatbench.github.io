@@ -50,3 +50,18 @@ export function dailyNumber(dateStr) {
   const [y, m, d] = dateStr.split("-").map(Number);
   return Math.round((Date.UTC(y, m - 1, d) - DAILY_EPOCH) / 86400000) + 1;
 }
+
+/** The Daily's seed for a date: everyone gets the same set without a server. */
+export const dailySeed = (dateStr) => hashString(`meatbench-daily-${dateStr}`);
+
+/** Whole days from date a to date b (both YYYY-MM-DD). */
+export function daysBetween(a, b) {
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
+}
+
+/** Time left until the next Daily (midnight UTC) as "HH:MM". */
+export function nextDailyIn(now = new Date()) {
+  const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+  const mins = Math.max(0, Math.ceil((next - now.getTime()) / 60000));
+  return `${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`;
+}

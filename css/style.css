@@ -634,3 +634,19 @@ details.sources { overflow-x: auto; max-width: 100%; }
   .swatch { width: 40px; height: 40px; }
   .arc-controls .btn.small, .hud-quit { min-height: 40px; }
 }
+
+/* ---------- Daily clock, next-step buttons, friend duel ---------- */
+.ticket-clock { display: block; margin-top: 6px; font: 0.8rem var(--mono); opacity: 0.85; }
+.streak-clock { font-weight: 400; font-size: 0.85rem; }
+.daily-clock .mono { font-weight: 700; }
+.next-cta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0 18px; }
+.challenge-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 12px 0 4px; }
+.challenge-link { width: 100%; font: 0.85rem var(--mono); padding: 8px 10px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--field); color: var(--field-ink); }
+.challenge-box:empty { display: none; }
+.challenge-box { flex-basis: 100%; }
+.duel-grid { letter-spacing: 2px; white-space: nowrap; }
+.duel-table td.mono { text-align: center; }
+.challenge { max-width: 720px; }
+.challenge-title { font-size: clamp(1.6rem, 4vw, 2.4rem); line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 14px; }
+.challenge .era-wall { margin: 14px 0; }
+@media (max-width: 520px) { .duel-grid { white-space: normal; letter-spacing: 0; word-break: break-all; } }
