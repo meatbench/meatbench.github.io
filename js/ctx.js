@@ -129,6 +129,7 @@ const clampInt = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) |
 export function encodeCtx(r) {
   const o = { v: 1, n: r.n, t: r.t, a: r.a, e: r.e };
   if (r.p) o.p = r.p;
+  if (r.g?.length) o.g = r.g;
   const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o))));
   return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
@@ -136,7 +137,7 @@ export function encodeCtx(r) {
 /** Parse and sanitize a shared result. Returns null for anything that isn't a v1 result. */
 export function decodeCtx(str) {
   try {
-    if (typeof str !== "string" || str.length > 400) return null;
+    if (typeof str !== "string" || str.length > 1500) return null;
     const b64 = str.replace(/-/g, "+").replace(/_/g, "/");
     const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))));
     if (!o || typeof o !== "object" || o.v !== 1 || !Number.isFinite(Number(o.n))) return null;
@@ -144,6 +145,7 @@ export function decodeCtx(str) {
     const r = { v: 1, n, t: clampInt(o.t, 0, 3600), a: clampInt(o.a, 0, 100), e: 0, p: null };
     r.e = o.e === undefined ? n : clampInt(o.e, 0, n);
     if (Array.isArray(o.p) && o.p.length === 3) r.p = o.p.map((x) => clampInt(x, 0, 100));
+    if (Array.isArray(o.g)) r.g = o.g.filter((x) => typeof x === "string" && /^[01]{1,20}$/.test(x)).slice(0, 40);
     return r;
   } catch {
     return null;
@@ -276,7 +278,8 @@ async function runTest(app, data) {
     if (res.ok) { len++; fails = 0; } else if (++fails >= TRIES) break;
   }
   const n = spanOf(attempts), a = accuracyOf(attempts);
-  const r = { v: 1, n, t: Math.round((performance.now() - t0) / 1000), a, e: effectiveOf(n, a), p: positionRecall(attempts) };
+  const r = { v: 1, n, t: Math.round((performance.now() - t0) / 1000), a, e: effectiveOf(n, a), p: positionRecall(attempts),
+    g: attempts.map((x) => x.marks.map((m) => (m ? "1" : "0")).join("")) };
   const isBest = setBest(n);
   history.replaceState({ own: true }, "", `${location.pathname}#w=${encodeCtx(r)}`);
   renderCtxResult(app, data, r, { animate: true, isBest });
@@ -369,10 +372,17 @@ function shareUrl(r) {
   return `${new URL("r/ctx/", new URL(".", location.href)).href}#w=${encodeCtx(r)}`;
 }
 
+/** Wordle-style staircase: one row per try, one square per token (🟩 right slot, 🟥 wrong). Long runs keep the last rows. */
+export function ctxGrid(r, maxRows = Infinity) {
+  if (!r.g?.length) return [];
+  const rows = r.g.map((bits) => [...bits].map((b) => (b === "1" ? "🟩" : "🟥")).join(""));
+  return rows.length > maxRows ? ["…", ...rows.slice(-maxRows)] : rows;
+}
+
 export function shareText(data, r, url) {
   const p = passedBy(data, r.n);
   const gpt1 = data.models.find((m) => m.id === "gpt-1");
-  const lines = [`🧠 My context window: ${r.n} token${r.n === 1 ? "" : "s"}`];
+  const lines = [`🧠 My context window: ${r.n} token${r.n === 1 ? "" : "s"}`, ...ctxGrid(r, 6)];
   if (p) lines.push(`AI passed me in ${yearOf(p)} (${p.name}, ${fmtTokens(p.tokens)} tokens).${gpt1 && p !== gpt1 ? ` GPT-1 had ${gpt1.tokens}.` : ""}`);
   lines.push(`What's yours? ${url}`);
   return lines.join("\n");
@@ -499,8 +509,11 @@ export function renderCtxResult(app, data, r, { shared = false, animate = false,
         h("p", { class: "ctx-times" }, `You are ${fmtTimes(f.tokens / Math.max(1, r.n))}× smaller than ${f.name} (${fmtTokens(f.tokens)} tokens, ${yearOf(f)}).`),
         h("p", { class: "muted small" },
           `For the record: ${miller ? `Miller (1956) put human span at 7 ± 2 items` : ""}${cowan ? `, Cowan (2001) at about 4 chunks` : ""}. They counted items, not tokens. So did we.`),
+        r.g?.length ? h("figure", { class: "share-grid" },
+          h("pre", { "aria-label": "Your tries, token by token" }, ctxGrid(r).join(String.fromCharCode(10))),
+          shared ? null : h("button", { class: "btn primary", type: "button", onclick: copyText }, "🟩 Copy grid")) : null,
         h("div", { class: "share-row" },
-          h("button", { class: "btn primary", type: "button", onclick: copyImage }, "📸 Copy card"),
+          h("button", { class: "btn", type: "button", onclick: copyImage }, "📸 Copy card"),
           h("button", { class: "btn", type: "button", onclick: copyText }, "📋 Copy text + link"),
           h("button", { class: "btn", type: "button", onclick: saveImage }, "⬇ Save image"),
           canShare ? h("button", { class: "btn", type: "button", onclick: nativeShare }, "📤 Share…") : null),

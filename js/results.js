@@ -661,6 +661,13 @@ export function xLength(text) {
 // "AI passed me: ~early 2026", from the era that fits you best.
 const PASSED_ME = { pre: "before ChatGPT", chat: "~2023", y2024: "~2024", reason: "~the o1 era", f2025: "~late 2025", f2026a: "~early 2026", f2026b: "~just now" };
 
+/** The Wordle-style block shown on the results screen: the post header plus one emoji row per category, never trimmed. */
+const NEWLINE = String.fromCharCode(10);
+export function fullGrid(rows, run) {
+  return shareText(rows, run, "", false).split(NEWLINE).filter((l) => l && !l.startsWith("AI passed me") && !l.startsWith("Overall"))
+    .map((l) => l.replace(/  ≈ .*$/, "")).join(NEWLINE);
+}
+
 export function shareText(rows, run, url, short = false) {
   const g = grade(rows);
   const vs = versusFor(rows, run);
@@ -679,7 +686,7 @@ export function shareText(rows, run, url, short = false) {
   const NL = "\n";
   if (!short) return [head, ...long, run.d ? passedMe : null, overall, url].filter(Boolean).join(NL);
   // short: for posting. The Daily keeps its grid (that's the point); trim until it fits a post.
-  const tries = run.d ? [[head, ...grid, passedMe, url], [head, ...grid, url], [head, passedMe, url]] : [[head, overall, url], [head, url]];
+  const tries = run.d ? [[head, ...grid, passedMe, url], [head, ...grid, url], [head, passedMe, url]] : [[head, ...grid, url], [head, overall, url], [head, url]];
   for (const t of tries) { const text = t.filter(Boolean).join(NL); if (xLength(text) <= 280) return text; }
   return [head, url].join(NL);
 }
@@ -735,6 +742,10 @@ export function renderResults(root, scoresData, run, { shared = false, onRestart
   const copyText = async () => {
     try { await navigator.clipboard.writeText(shareText(rows, run, url)); say("Copied!"); sfx.click(); }
     catch { say("Couldn't copy. Select the link manually."); }
+  };
+  const copyGrid = async () => {
+    try { await navigator.clipboard.writeText(shareText(rows, run, url, true)); say("Grid copied. Paste it anywhere."); sfx.click(); }
+    catch { say("Couldn't copy. Select the grid manually."); }
   };
   // the receipt as a PNG, drawn once and reused (sharing needs it ready the moment you tap)
   let cardBlob = null;
@@ -813,6 +824,9 @@ export function renderResults(root, scoresData, run, { shared = false, onRestart
             ? eraWall(om.tier, run.d ? `HUMAN-1 · Daily #${dailyNumber(run.d)} · model card` : "HUMAN-1 · model card")
             : [h("p", { class: "kicker" }, run.d ? `Daily #${dailyNumber(run.d)} · your model card` : "Your model card"), h("h2", { class: "headline-title" }, hl.title)],
           om ? tierBar(om.tier) : null,
+          h("figure", { class: "share-grid" },
+            h("pre", { "aria-label": "Your result grid" }, fullGrid(rows, run)),
+            h("button", { class: "btn primary", type: "button", onclick: copyGrid }, "🟩 Copy grid")),
           om ? h("p", { class: "muted small" }, "Closest single model: ", h("strong", {}, om.name), ` (${om.org}, ${fmtMonth(om.released)}). `,
             om.ties.length ? tiesLine(om.ties) : null,
             run.m === "full" ? " Play again to narrow it down." : " Full mode narrows it down.") : null,
@@ -831,7 +845,7 @@ export function renderResults(root, scoresData, run, { shared = false, onRestart
             streak > 0 ? `🔥 ${streak}-day streak` : "No streak yet", best > streak ? h("span", { class: "muted" }, ` · best ${best}`) : null,
             h("span", { class: "streak-clock muted" }, " · ", dailyClock())) : null,
           h("div", { class: "share-row" },
-            h("button", { class: "btn primary", onclick: copyImage }, "📸 Copy receipt"),
+            h("button", { class: "btn", onclick: copyImage }, "📸 Copy receipt"),
             h("button", { class: "btn", onclick: copyText }, "📋 Copy text + link"),
             h("button", { class: "btn", onclick: saveImage }, "⬇ Save image"),
             canShare ? h("button", { class: "btn", onclick: nativeShare }, "📤 Share…") : null,
